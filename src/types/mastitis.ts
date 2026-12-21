@@ -17,7 +17,11 @@ export type CMTScore = 'Neg' | 'Trace' | '1' | '2' | '3';
 
 export type QuarterKey = 'FL' | 'FR' | 'RL' | 'RR';
 
-export type FollowUpAction = 'Pantau' | 'Hubungi dokter hewan';
+export type FollowUpAction =
+  | 'Pantau'
+  | 'Hubungi dokter hewan'
+  | 'Observasi ulang besok'
+  | 'Jadwalkan pemeriksaan / terapi';
 
 export interface MilkReadingInput {
   tempC: number;

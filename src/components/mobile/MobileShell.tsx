@@ -10,6 +10,7 @@ import type {
   MobileScreen,
   MobileTab,
   QuarterKey,
+  UserRole,
 } from '../../types/mastitis.ts';
 import { M1TodayView } from './M1TodayView.tsx';
 import { M2CowDetailView } from './M2CowDetailView.tsx';
@@ -18,6 +19,7 @@ import { M4CmtFormView } from './M4CmtFormView.tsx';
 import { MobileHerdView, MobileHistoryView } from './HerdAndHistoryViews.tsx';
 
 interface MobileShellProps {
+  userRole: UserRole;
   cows: CowRecord[];
   readingsLog: MilkReading[];
   cmtLog: CMTRecord[];
@@ -56,6 +58,7 @@ const NAV_ITEMS: { tab: MobileTab; label: string; icon: typeof Home }[] = [
 ];
 
 export function MobileShell({
+  userRole,
   cows,
   readingsLog,
   cmtLog,
@@ -114,6 +117,7 @@ export function MobileShell({
         {screen === 'M4' && activeCow && (
           <M4CmtFormView
             cow={activeCow}
+            userRole={userRole}
             onBack={onBackFromCmt}
             onSaveCmt={onSaveCmt}
           />

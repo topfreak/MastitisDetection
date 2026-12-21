@@ -577,6 +577,7 @@ export function App() {
       {/* Automatically adapts to mobile (Kandang) vs desktop (Dashboard) */}
       {isMobile ? (
         <MobileShell
+          userRole={currentUser.role}
           cows={state.cows}
           readingsLog={state.readingsLog}
           cmtLog={state.cmtLog}
@@ -669,6 +670,7 @@ export function App() {
               {desktopDrawer === 'cmt' && activeCow && (
                 <M4CmtFormView
                   cow={activeCow}
+                  userRole={currentUser.role}
                   onBack={() => setDesktopDrawer('detail')}
                   onSaveCmt={handleSaveCmt}
                 />
