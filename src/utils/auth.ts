@@ -21,6 +21,7 @@ export interface RolePermissions {
   canEditThresholds: boolean;
   canViewModelEval: boolean;
   canManageIot: boolean;
+  canViewAllLogs: boolean;
   canResetData: boolean;
   allowedWebTabs: WebTab[];
 }
@@ -39,8 +40,9 @@ export function getRolePermissions(role: UserRole): RolePermissions {
       canEditThresholds: true,
       canViewModelEval: true,
       canManageIot: true,
+      canViewAllLogs: true,
       canResetData: true,
-      allowedWebTabs: ['kawanan', 'iot', 'W4', 'ringkasan-v4'],
+      allowedWebTabs: ['kawanan', 'iot', 'W4', 'logs', 'ringkasan-v4'],
     };
   }
   return {
@@ -55,6 +57,7 @@ export function getRolePermissions(role: UserRole): RolePermissions {
     canEditThresholds: false,
     canViewModelEval: false,
     canManageIot: false,
+    canViewAllLogs: false,
     canResetData: false,
     allowedWebTabs: ['prioritas', 'kawanan', 'riwayat'],
   };

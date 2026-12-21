@@ -11,6 +11,7 @@ import {
   Plus,
   Printer,
   Radio,
+  ScrollText,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -40,6 +41,7 @@ import {
 } from '../../utils/decisionEngine.ts';
 import { MobileHistoryView } from '../mobile/HerdAndHistoryViews.tsx';
 import { IotGatewayTab } from './IotGatewayTab.tsx';
+import { LogCenterTab } from './LogCenterTab.tsx';
 import { W4ThresholdSettingsView } from './W4ThresholdSettingsView.tsx';
 import { V4SummaryTab } from './V4SummaryTab.tsx';
 
@@ -84,6 +86,8 @@ interface WebDashboardProps {
   onChangeIotTargetCow: (cowId: string) => void;
   onSendOneIotPacket: () => void;
   onClearIotPackets: () => void;
+  onExportReadingsCsv: () => void;
+  onExportCmtCsv: () => void;
 }
 
 const ALL_WEB_TABS: { id: WebTab; label: string; icon: typeof SlidersHorizontal }[] = [
@@ -92,6 +96,7 @@ const ALL_WEB_TABS: { id: WebTab; label: string; icon: typeof SlidersHorizontal 
   { id: 'iot', label: 'Sensor IoT', icon: Radio },
   { id: 'riwayat', label: 'Riwayat Input & CMT', icon: History },
   { id: 'W4', label: 'Ambang & Biaya', icon: SlidersHorizontal },
+  { id: 'logs', label: 'Pusat Log', icon: ScrollText },
   { id: 'ringkasan-v4', label: 'Evaluasi Model', icon: BarChart3 },
 ];
 
@@ -122,6 +127,8 @@ export function WebDashboard({
   onChangeIotTargetCow,
   onSendOneIotPacket,
   onClearIotPackets,
+  onExportReadingsCsv,
+  onExportCmtCsv,
 }: WebDashboardProps) {
   const permissions = getRolePermissions(currentUser.role);
   const visibleTabs = permissions.allowedWebTabs
@@ -494,6 +501,18 @@ export function WebDashboard({
           onSendOnePacket={onSendOneIotPacket}
           onClearPackets={onClearIotPackets}
           onInspectCow={onInspectCow}
+        />
+      )}
+
+      {safeTab === 'logs' && permissions.canViewAllLogs && (
+        <LogCenterTab
+          cmtLog={cmtLog}
+          readingsLog={readingsLog}
+          iotPackets={iotPackets}
+          auditLog={auditLog}
+          onInspectCow={onInspectCow}
+          onExportReadingsCsv={onExportReadingsCsv}
+          onExportCmtCsv={onExportCmtCsv}
         />
       )}
 
