@@ -10,6 +10,7 @@ import {
   ListChecks,
   Plus,
   Printer,
+  Radio,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -24,6 +25,8 @@ import type {
   CMTRecord,
   CowRecord,
   CsvDatasetFormat,
+  IotScenario,
+  IotTelemetryPacket,
   MilkReading,
   RiskActionLabel,
   WebTab,
@@ -36,6 +39,7 @@ import {
   type ParsedCsvResult,
 } from '../../utils/decisionEngine.ts';
 import { MobileHistoryView } from '../mobile/HerdAndHistoryViews.tsx';
+import { IotGatewayTab } from './IotGatewayTab.tsx';
 import { W4ThresholdSettingsView } from './W4ThresholdSettingsView.tsx';
 import { V4SummaryTab } from './V4SummaryTab.tsx';
 
@@ -69,11 +73,23 @@ interface WebDashboardProps {
   }) => string | null;
   onDeleteCow: (cowId: string) => void;
   onImportReadings: (parsed: ParsedCsvResult) => void;
+  iotStreaming: boolean;
+  iotIntervalSec: number;
+  iotScenario: IotScenario;
+  iotTargetCowId: string;
+  iotPackets: IotTelemetryPacket[];
+  onToggleIotStream: () => void;
+  onChangeIotInterval: (sec: number) => void;
+  onChangeIotScenario: (scenario: IotScenario) => void;
+  onChangeIotTargetCow: (cowId: string) => void;
+  onSendOneIotPacket: () => void;
+  onClearIotPackets: () => void;
 }
 
 const ALL_WEB_TABS: { id: WebTab; label: string; icon: typeof SlidersHorizontal }[] = [
   { id: 'prioritas', label: 'Prioritas Hari Ini', icon: AlertTriangle },
   { id: 'kawanan', label: 'Pantau Kawanan', icon: ListChecks },
+  { id: 'iot', label: 'Sensor IoT', icon: Radio },
   { id: 'riwayat', label: 'Riwayat Input & CMT', icon: History },
   { id: 'W4', label: 'Ambang & Biaya', icon: SlidersHorizontal },
   { id: 'ringkasan-v4', label: 'Evaluasi Model', icon: BarChart3 },
@@ -95,6 +111,17 @@ export function WebDashboard({
   onAddCow,
   onDeleteCow,
   onImportReadings,
+  iotStreaming,
+  iotIntervalSec,
+  iotScenario,
+  iotTargetCowId,
+  iotPackets,
+  onToggleIotStream,
+  onChangeIotInterval,
+  onChangeIotScenario,
+  onChangeIotTargetCow,
+  onSendOneIotPacket,
+  onClearIotPackets,
 }: WebDashboardProps) {
   const permissions = getRolePermissions(currentUser.role);
   const visibleTabs = permissions.allowedWebTabs
@@ -450,6 +477,24 @@ export function WebDashboard({
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <MobileHistoryView readingsLog={readingsLog} cmtLog={cmtLog} />
         </section>
+      )}
+
+      {safeTab === 'iot' && permissions.canManageIot && (
+        <IotGatewayTab
+          cows={cows}
+          isStreaming={iotStreaming}
+          intervalSec={iotIntervalSec}
+          scenario={iotScenario}
+          targetCowId={iotTargetCowId}
+          packets={iotPackets}
+          onToggleStream={onToggleIotStream}
+          onChangeInterval={onChangeIotInterval}
+          onChangeScenario={onChangeIotScenario}
+          onChangeTargetCow={onChangeIotTargetCow}
+          onSendOnePacket={onSendOneIotPacket}
+          onClearPackets={onClearIotPackets}
+          onInspectCow={onInspectCow}
+        />
       )}
 
       {safeTab === 'W4' && permissions.canEditThresholds && (

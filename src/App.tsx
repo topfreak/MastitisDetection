@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type {
   AppSettings,
@@ -9,6 +9,8 @@ import type {
   CMTScore,
   CowRecord,
   FollowUpAction,
+  IotScenario,
+  IotTelemetryPacket,
   MilkReading,
   MilkReadingInput,
   MilkingSession,
@@ -18,6 +20,7 @@ import type {
   SyncStatus,
   WebTab,
 } from './types/mastitis.ts';
+import { generateIotPacket } from './utils/iotSimulator.ts';
 import {
   buildAlarmSummary,
   computeClinicalRiskScore,
@@ -92,6 +95,87 @@ export function App() {
   const [desktopDrawer, setDesktopDrawer] = useState<DesktopDrawerMode>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Virtual IoT gateway state (session memory only — no localStorage bloat)
+  const [iotStreaming, setIotStreaming] = useState(false);
+  const [iotIntervalSec, setIotIntervalSec] = useState(10);
+  const [iotScenario, setIotScenario] = useState<IotScenario>('campuran');
+  const [iotTargetCowId, setIotTargetCowId] = useState('');
+  const [iotPackets, setIotPackets] = useState<IotTelemetryPacket[]>([]);
+
+  const iotDepsRef = useRef({
+    cows: state.cows,
+    threshold: state.settings.activeThreshold,
+    scenario: iotScenario,
+    targetCowId: iotTargetCowId,
+  });
+  iotDepsRef.current = {
+    cows: state.cows,
+    threshold: state.settings.activeThreshold,
+    scenario: iotScenario,
+    targetCowId: iotTargetCowId,
+  };
+
+  const ingestIotPacket = useCallback(() => {
+    const { cows, threshold, scenario, targetCowId } = iotDepsRef.current;
+    if (cows.length === 0) return;
+    const pkt = generateIotPacket(cows, threshold, scenario, targetCowId || undefined);
+    const dateStr = pkt.timestamp.slice(0, 10);
+    const timeLabel = new Date(pkt.timestamp).toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    setIotPackets((prev) => [pkt, ...prev].slice(0, 20));
+    setState((prev) => {
+      const reading: MilkReadingInput = {
+        tempC: pkt.tempC,
+        yieldL: pkt.yieldL,
+        ecMsCm: pkt.ecMsCm,
+        ph: pkt.ph,
+      };
+      const newLog: MilkReading = {
+        id: pkt.id,
+        cowId: pkt.cowId,
+        date: dateStr,
+        session: new Date(pkt.timestamp).getHours() >= 12 ? 'Sore' : 'Pagi',
+        recordedAt: pkt.timestamp,
+        ...reading,
+        riskScore: pkt.riskScore,
+        syncState: 'Tersinkron',
+      };
+      return {
+        ...prev,
+        lastSyncedAt: pkt.timestamp,
+        cows: prev.cows.map((cow) =>
+          cow.id === pkt.cowId
+            ? {
+                ...cow,
+                latestReading: reading,
+                lastUpdated: pkt.timestamp,
+                riskScore: pkt.riskScore,
+                checkedToday: false,
+                trend7d: [
+                  ...cow.trend7d.slice(1),
+                  { date: pkt.timestamp, label: timeLabel, ...reading },
+                ],
+              }
+            : cow
+        ),
+        readingsLog: [newLog, ...prev.readingsLog].slice(0, 300),
+      };
+    });
+
+    if (pkt.statusLabel === 'Perlu cek CMT segera') {
+      setToast(`Sensor IoT: ${pkt.cowId} perlu cek CMT segera.`);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session || !iotStreaming) return;
+    const id = window.setInterval(ingestIotPacket, iotIntervalSec * 1000);
+    return () => window.clearInterval(id);
+  }, [session, iotStreaming, iotIntervalSec, ingestIotPacket]);
 
   useEffect(() => {
     saveAppState(state);
@@ -542,6 +626,7 @@ export function App() {
 
   const handleLogout = () => {
     clearSession();
+    setIotStreaming(false);
     setSession(null);
     setDesktopDrawer(null);
     setNotifOpen(false);
@@ -617,6 +702,23 @@ export function App() {
             onAddCow={handleAddCow}
             onDeleteCow={handleDeleteCow}
             onImportReadings={handleImportReadings}
+            iotStreaming={iotStreaming}
+            iotIntervalSec={iotIntervalSec}
+            iotScenario={iotScenario}
+            iotTargetCowId={iotTargetCowId}
+            iotPackets={iotPackets}
+            onToggleIotStream={() => {
+              if (!permissions.canManageIot) return;
+              setIotStreaming((v) => !v);
+            }}
+            onChangeIotInterval={setIotIntervalSec}
+            onChangeIotScenario={setIotScenario}
+            onChangeIotTargetCow={setIotTargetCowId}
+            onSendOneIotPacket={() => {
+              if (!permissions.canManageIot) return;
+              ingestIotPacket();
+            }}
+            onClearIotPackets={() => setIotPackets([])}
           />
 
           <footer className="border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500">

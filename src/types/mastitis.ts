@@ -11,7 +11,7 @@ export type MobileTab = 'hari-ini' | 'kawanan' | 'input' | 'riwayat';
 
 export type MobileScreen = 'M1' | 'M2' | 'M3' | 'M4' | 'kawanan' | 'riwayat';
 
-export type WebTab = 'W4' | 'ringkasan-v4' | 'kawanan' | 'prioritas' | 'riwayat';
+export type WebTab = 'W4' | 'ringkasan-v4' | 'kawanan' | 'prioritas' | 'riwayat' | 'iot';
 
 export type CMTScore = 'Neg' | 'Trace' | '1' | '2' | '3';
 
@@ -186,4 +186,23 @@ export interface StoredAccount extends AuthUser {
 export interface AuthSession {
   user: AuthUser;
   loggedInAt: string;
+}
+
+export type IotScenario = 'campuran' | 'normal' | 'anomali';
+
+export interface IotTelemetryPacket {
+  id: string;
+  deviceId: string;
+  topic: string;
+  cowId: string;
+  group: string;
+  timestamp: string;
+  tempC: number;
+  yieldL: number;
+  ecMsCm: number;
+  ph: number;
+  riskScore: number;
+  statusLabel: RiskActionLabel;
+  rssiDbm: number;
+  batteryPct: number;
 }

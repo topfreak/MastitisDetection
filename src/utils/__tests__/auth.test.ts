@@ -120,9 +120,10 @@ test('getRolePermissions strictly separates dokter and petugas capabilities', ()
   assert.equal(dokter.canDeleteCow, true);
   assert.equal(dokter.canEditThresholds, true);
   assert.equal(dokter.canViewModelEval, true);
+  assert.equal(dokter.canManageIot, true);
   assert.equal(dokter.canResetData, true);
   assert.equal(getDefaultWebTab('dokter'), 'kawanan');
-  assert.deepEqual(dokter.allowedWebTabs, ['kawanan', 'W4', 'ringkasan-v4']);
+  assert.deepEqual(dokter.allowedWebTabs, ['kawanan', 'iot', 'W4', 'ringkasan-v4']);
 
   assert.equal(petugas.canInputReading, true);
   assert.equal(petugas.canRecordCmt, true);
@@ -131,6 +132,7 @@ test('getRolePermissions strictly separates dokter and petugas capabilities', ()
   assert.equal(petugas.canDeleteCow, false);
   assert.equal(petugas.canEditThresholds, false);
   assert.equal(petugas.canViewModelEval, false);
+  assert.equal(petugas.canManageIot, false);
   assert.equal(petugas.canResetData, false);
   assert.equal(getDefaultWebTab('petugas'), 'prioritas');
   assert.deepEqual(petugas.allowedWebTabs, ['prioritas', 'kawanan', 'riwayat']);

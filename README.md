@@ -11,7 +11,7 @@ Aplikasi **pendukung keputusan skrining awal** deteksi dini mastitis sapi perah 
     - **Dokter Hewan:** username `dokter` / kata sandi `dokter123`
     - **Petugas Kandang:** username `petugas` / kata sandi `petugas123`
   - **Hak akses berbeda per peran:**
-    - **Dokter Hewan:** akses penuh — `Pantau Kawanan` (termasuk **Impor CSV**, **Template CSV**, **Hapus Sapi**), `Ambang & Biaya (W4)`, `Evaluasi Model`, dan **Reset** data.
+    - **Dokter Hewan:** akses penuh — `Pantau Kawanan` (termasuk **Impor CSV**, **Template CSV**, **Hapus Sapi**), **`Sensor IoT`** (integrasi virtual aliran telemetri 4 sensor susu), `Ambang & Biaya (W4)`, `Evaluasi Model`, dan **Reset** data.
     - **Petugas Kandang:** tampilan operasional harian — `Prioritas Hari Ini` (antrean cepat `Catat CMT`), `Pantau Kawanan` (`Input Harian`, `Tambah Sapi`, tombol cepat `CMT`), dan `Riwayat Input & CMT`, tanpa akses ubah ambang, evaluasi model, impor CSV, hapus sapi, maupun reset data.
   - Nama & peran pengguna aktif ditampilkan di `TopBar` dan otomatis mengisi kolom `Diubah oleh` pada **Audit Log** pengaturan ambang.
   - *Catatan keamanan:* Autentikasi ini berjalan sisi klien (*frontend-only*, biaya Rp0). Untuk penerapan multi-pengguna melalui internet, hubungkan ke layanan autentikasi backend.
