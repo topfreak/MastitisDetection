@@ -43,7 +43,12 @@ export function M4CmtFormView({ cow, onBack, onSaveCmt }: M4CmtFormViewProps) {
   };
 
   const setQuarterScore = (quarter: QuarterKey, score: CMTScore) => {
-    setQuarters((prev) => ({ ...prev, [quarter]: score }));
+    setQuarters((prev) => {
+      const next = { ...prev, [quarter]: score };
+      const hasStrong = Object.values(next).some((v) => v === '2' || v === '3');
+      if (hasStrong) setFollowUp('Hubungi dokter hewan');
+      return next;
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -63,11 +68,12 @@ export function M4CmtFormView({ cow, onBack, onSaveCmt }: M4CmtFormViewProps) {
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-teal-800">
-            M4 · Catat Hasil CMT
+          <h2 className="text-xl font-extrabold text-slate-900">
+            Catat Hasil CMT — {cow.id}
+          </h2>
+          <p className="text-xs text-slate-600">
+            Ketuk skor untuk masing-masing dari 4 puting, lalu simpan.
           </p>
-          <h2 className="text-xl font-extrabold text-slate-900">{cow.id}</h2>
-          <p className="text-xs text-slate-600">Pilih skor 4 kuartir dan tindak lanjut</p>
         </div>
       </div>
 
@@ -75,11 +81,19 @@ export function M4CmtFormView({ cow, onBack, onSaveCmt }: M4CmtFormViewProps) {
       <button
         type="button"
         onClick={setAllNegative}
-        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 px-4 text-sm font-bold text-emerald-950 transition hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-800"
+        className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-4 text-sm font-bold text-emerald-950 transition hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-800"
       >
         <CheckCircle2 className="h-4 w-4 text-emerald-800" aria-hidden="true" />
-        <span>Semua kuartir negatif</span>
+        <span>Semua puting bersih (Neg)</span>
       </button>
+
+      {/* Plain legend */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-700">
+        <strong>Arti skor:</strong>{' '}
+        <span className="font-semibold text-emerald-800">Neg</span> = bersih ·{' '}
+        <span className="font-semibold text-amber-800">Trace / 1</span> = reaksi ringan ·{' '}
+        <span className="font-semibold text-rose-800">2 / 3</span> = reaksi kuat (sarankan hubungi dokter hewan)
+      </div>
 
       {/* 4 Quarter pickers */}
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">

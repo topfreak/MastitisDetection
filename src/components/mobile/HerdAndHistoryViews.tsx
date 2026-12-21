@@ -17,6 +17,7 @@ export function MobileHerdView({
   onAddCow,
 }: HerdViewProps) {
   const [query, setQuery] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(25);
   const [adding, setAdding] = useState(false);
   const [newId, setNewId] = useState('');
   const [newName, setNewName] = useState('');
@@ -132,7 +133,10 @@ export function MobileHerdView({
         <input
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setVisibleLimit(25);
+          }}
           placeholder="Cari ID atau kandang..."
           aria-label="Cari sapi"
           className="min-h-[48px] w-full rounded-xl border-2 border-slate-300 bg-white pl-10 pr-3 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
@@ -140,8 +144,9 @@ export function MobileHerdView({
       </div>
 
       <ul className="space-y-2.5">
-        {filtered.map((cow) => {
+        {filtered.slice(0, visibleLimit).map((cow) => {
           const label = classifyRisk(cow.riskScore, activeThreshold);
+          const isClinical = Boolean(cow.clinicalMeta);
           const badgeClass =
             label === 'Perlu cek CMT segera'
               ? 'border-rose-300 bg-rose-100 text-rose-900'
@@ -165,9 +170,10 @@ export function MobileHerdView({
                       {label}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-700">
-                    {cow.group} · EC {cow.latestReading.ecMsCm.toFixed(2)} · Suhu{' '}
-                    {cow.latestReading.tempC.toFixed(1)}°C · pH {cow.latestReading.ph.toFixed(2)}
+                  <p className="text-xs text-slate-600">
+                    {isClinical && cow.clinicalMeta
+                      ? `${cow.group} · ${cow.clinicalMeta.breed}`
+                      : `${cow.group} · Produksi ${cow.latestReading.yieldL.toFixed(1)} L`}
                   </p>
                 </div>
                 <ArrowRight className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
@@ -176,6 +182,16 @@ export function MobileHerdView({
           );
         })}
       </ul>
+
+      {filtered.length > visibleLimit && (
+        <button
+          type="button"
+          onClick={() => setVisibleLimit((v) => v + 25)}
+          className="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-50"
+        >
+          Tampilkan 25 sapi berikutnya ({filtered.length - visibleLimit} lagi)
+        </button>
+      )}
     </div>
   );
 }

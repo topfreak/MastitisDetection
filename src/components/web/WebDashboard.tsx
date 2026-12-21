@@ -311,25 +311,60 @@ export function WebDashboard({
       </nav>
 
       {safeTab === 'prioritas' && (
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-extrabold text-slate-900">
-                Antrean Prioritas Pemeriksaan CMT ({priorityQueue.length})
+                Sapi yang Perlu Dicek Hari Ini ({priorityQueue.length})
               </h2>
-              <p className="text-xs text-slate-600">
-                Hanya menampilkan sapi yang perlu dicek hari ini berdasarkan ambang aktif{' '}
-                <strong>{formatDecimalID(settings.activeThreshold, 3)}</strong> (diatur oleh
-                Dokter Hewan).
+              <p className="text-sm text-slate-600">
+                Ikuti 3 langkah di bawah ini untuk menyelesaikan pemeriksaan harian dengan cepat.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onChangeTab('kawanan')}
-              className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
             >
-              Lihat Semua Kawanan ({cows.length})
+              Lihat Semua Sapi ({cows.length})
             </button>
+          </div>
+
+          {/* 3-step guide for field workers on desktop */}
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 sm:grid-cols-3">
+            <div className="flex items-start gap-3 rounded-xl bg-white p-3 shadow-sm">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-extrabold text-white">
+                1
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">Pilih Sapi Prioritas</p>
+                <p className="text-[11px] text-slate-600">
+                  Dahulukan kartu berwarna merah, lalu kuning.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-xl bg-white p-3 shadow-sm">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-extrabold text-white">
+                2
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">Cek CMT di Kandang</p>
+                <p className="text-[11px] text-slate-600">
+                  Periksa 4 puting susu dengan alat uji CMT.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-xl bg-white p-3 shadow-sm">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-extrabold text-white">
+                3
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">Klik &ldquo;Catat CMT&rdquo;</p>
+                <p className="text-[11px] text-slate-600">
+                  Pilih skor dan simpan agar tercatat di laporan.
+                </p>
+              </div>
+            </div>
           </div>
 
           {priorityQueue.length === 0 ? (
@@ -375,8 +410,8 @@ export function WebDashboard({
                         </div>
                         <p className="text-xs text-slate-700">
                           {isClinical && cow.clinicalMeta
-                            ? `Kekerasan: ${cow.clinicalMeta.hardness > 0 ? 'Ya' : 'Tidak'} · Nyeri: ${cow.clinicalMeta.pain > 0 ? 'Ya' : 'Tidak'} · Tampilan susu: ${cow.clinicalMeta.milkVisibility > 0 ? 'Berubah' : 'Normal'}`
-                            : `EC ${cow.latestReading.ecMsCm.toFixed(2)} mS/cm · Suhu ${cow.latestReading.tempC.toFixed(1)} °C · pH ${cow.latestReading.ph.toFixed(2)}`}
+                            ? `Ambing keras: ${cow.clinicalMeta.hardness > 0 ? 'Ya' : 'Tidak'} · Nyeri: ${cow.clinicalMeta.pain > 0 ? 'Ya' : 'Tidak'} · Susu berubah: ${cow.clinicalMeta.milkVisibility > 0 ? 'Ya' : 'Tidak'}`
+                            : 'Tekan "Detail" untuk lihat tanda perubahan, atau langsung "Catat CMT".'}
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-2">

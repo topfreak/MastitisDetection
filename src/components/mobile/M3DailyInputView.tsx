@@ -103,18 +103,17 @@ export function M3DailyInputView({
   return (
     <div className="space-y-5 pb-4">
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-teal-800">
-          M3 · Input Harian
-        </p>
-        <h2 className="text-xl font-extrabold text-slate-900">Catat 4 Ukuran Susu</h2>
-        <p className="text-xs text-slate-600">
-          Pilih sapi, sesi pemerahan, lalu masukkan hasil ukur dari alat pemerahan.
+        <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          Catat Hasil Pemerahan
+        </h2>
+        <p className="mt-0.5 text-sm text-slate-600">
+          Pilih sapi, lalu ketik angka dari alat ukur susu. Status akan langsung muncul.
         </p>
       </div>
 
       {/* Quick presets */}
       <div className="space-y-2">
-        <p className="text-xs font-bold text-slate-800">Pilih cepat ID sapi:</p>
+        <p className="text-xs font-bold text-slate-700">Pilih cepat ID sapi:</p>
         <div className="flex flex-wrap gap-2">
           {PRESET_IDS.filter((id) => cows.some((c) => c.id === id)).map((id) => {
             const active = cowId === id;
@@ -175,7 +174,7 @@ export function M3DailyInputView({
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
           <div className="space-y-1.5">
             <label htmlFor="m3-cow-id" className="block text-sm font-bold text-slate-900">
-              ID Sapi
+              1. Pilih Sapi
             </label>
             <select
               id="m3-cow-id"
@@ -276,6 +275,9 @@ export function M3DailyInputView({
             <label htmlFor="m3-ec" className="block text-sm font-bold text-slate-900">
               Konduktivitas / EC ({MILK_RANGES.ecMsCm.min}–{MILK_RANGES.ecMsCm.max} {MILK_RANGES.ecMsCm.unit})
             </label>
+            <p className="text-[11px] text-slate-500">
+              Angka dari alat ukur EC susu (biasanya sekitar 4,5–5,5).
+            </p>
             <input
               id="m3-ec"
               type="text"
@@ -321,13 +323,13 @@ export function M3DailyInputView({
 
         {/* Live screening preview */}
         {livePreview && (
-          <div className={`rounded-2xl border-2 p-3.5 text-xs ${previewTone}`}>
+          <div className={`rounded-2xl border-2 p-4 text-xs ${previewTone}`}>
             <p className="font-bold uppercase tracking-wide opacity-80">
-              Pratinjau Status (Sebelum Disimpan)
+              Perkiraan Status (Otomatis)
             </p>
-            <p className="mt-1 text-base font-extrabold">{livePreview.label}</p>
+            <p className="mt-1 text-lg font-extrabold">{livePreview.label}</p>
             <p className="mt-0.5 opacity-90">
-              Evaluasi instan berdasarkan 4 nilai yang Anda ketik terhadap ambang aktif.
+              Tekan tombol di bawah untuk menyimpan catatan ini.
             </p>
           </div>
         )}
@@ -337,7 +339,7 @@ export function M3DailyInputView({
           className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-teal-700 px-4 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-teal-900"
         >
           <Save className="h-5 w-5" aria-hidden="true" />
-          <span>Simpan ke Antrean</span>
+          <span>Simpan &amp; Perbarui Status</span>
         </button>
       </form>
     </div>

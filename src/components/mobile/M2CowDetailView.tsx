@@ -131,10 +131,7 @@ export function M2CowDetailView({
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-teal-800">
-            M2 · Detail Sapi
-          </p>
-          <h2 className="text-xl font-extrabold text-slate-900">{cow.id}</h2>
+          <h2 className="text-xl font-extrabold text-slate-900">Sapi {cow.id}</h2>
           <p className="text-xs text-slate-600">
             {cow.group} · Laktasi {cow.lactationStage}
           </p>
@@ -152,12 +149,17 @@ export function M2CowDetailView({
           </span>
         </div>
         <p className="mt-3 text-sm font-bold leading-snug">{frequencyText}</p>
-        <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed opacity-90">
+        <p className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-xs font-semibold leading-relaxed">
+          {status === 'Tidak perlu tindakan'
+            ? 'Langkah selanjutnya: Lanjutkan pemerahan dan pemantauan rutin seperti biasa.'
+            : 'Langkah selanjutnya: Lakukan cek CMT pada 4 puting, lalu tekan tombol "Catat hasil CMT" di bawah.'}
+        </p>
+        <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed opacity-85">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
             {clinical
-              ? 'Saran skrining berbasis observasi klinis ambing (Dataset 1). Konfirmasi akhir tetap melalui uji CMT dan pemeriksaan dokter hewan.'
-              : 'Saran skrining berbasis pola 4 ukuran susu. Konfirmasi akhir tetap melalui uji CMT dan pemeriksaan dokter hewan.'}
+              ? 'Hasil ini berdasarkan catatan fisik ambing. Keputusan akhir tetap oleh dokter hewan.'
+              : 'Hasil ini panduan awal dari data susu. Keputusan akhir tetap melalui uji CMT & dokter hewan.'}
           </span>
         </p>
       </section>
@@ -309,9 +311,9 @@ export function M2CowDetailView({
 
       {/* Mengapa? — maks 3 bar kualitatif TANPA angka mentah */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-extrabold text-slate-900">Mengapa muncul peringatan ini?</h3>
+        <h3 className="text-sm font-extrabold text-slate-900">Tanda yang Perlu Diperhatikan</h3>
         <p className="mt-0.5 text-xs text-slate-600">
-          Maksimal 3 faktor utama dalam bahasa sederhana (tanpa angka teknis mentah).
+          Penjelasan singkat penyebab sapi ini muncul di daftar cek.
         </p>
         <ul className="mt-3 space-y-3">
           {reasons.map((factor) => (
