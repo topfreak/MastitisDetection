@@ -5,7 +5,14 @@ Aplikasi **pendukung keputusan skrining awal** deteksi dini mastitis sapi perah 
 > **Catatan Kejujuran Akademis:** Model terlatih Dataset 2 (`hasil_d2`) memiliki efek langit-langit (`AUC = 1,0`). Aplikasi ini **hanya mendemonstrasikan alur peringatan risiko**, bukan diagnosis klinis. Keputusan akhir berada pada uji **CMT** dan **dokter hewan**.
 
 ## Fitur Operasional Utama
-- **TopBar:** Status sinkronisasi offline-first (`Tersinkron` / `Menunggu` / `Gagal` + pendeteksi `online`/`offline` browser), `Notifikasi` alarm gabungan (mendukung Web Notifications API), menu `Ekspor CSV` (Kawanan / Riwayat Susu / Riwayat CMT), dan `Reset`.
+- **Autentikasi Pengguna (Login & Daftar Akun):**
+  - Halaman masuk/daftar responsif dengan hash kata sandi **SHA-256 + salt** per pengguna di penyimpanan lokal perangkat (`mastitis_detection_accounts_v1` & `mastitis_detection_session_v1`).
+  - Akun awal siap pakai:
+    - **Dokter Hewan:** username `dokter` / kata sandi `dokter123`
+    - **Petugas Kandang:** username `petugas` / kata sandi `petugas123`
+  - Nama & peran pengguna aktif ditampilkan di `TopBar` dan otomatis mengisi kolom `Diubah oleh` pada **Audit Log** pengaturan ambang.
+  - *Catatan keamanan:* Autentikasi ini berjalan sisi klien (*frontend-only*, biaya Rp0). Untuk penerapan multi-pengguna melalui internet, hubungkan ke layanan autentikasi backend.
+- **TopBar:** Status sinkronisasi offline-first (`Tersinkron` / `Menunggu` / `Gagal` + pendeteksi `online`/`offline` browser), `Notifikasi` alarm gabungan (mendukung Web Notifications API), menu `Ekspor CSV` (Kawanan / Riwayat Susu / Riwayat CMT), `Reset`, profil pengguna aktif, dan `Keluar`.
 - **Responsif Otomatis (tanpa tombol switch manual):**
   - Layar **mobile (`< 768px`)** otomatis menampilkan tampilan **Kandang** (`M1`–`M4`, `Kawanan`, `Riwayat`, bottom nav tetap di bawah).
   - Layar **desktop (`>= 768px`)** otomatis menampilkan **Dashboard penuh** (`Pantau Kawanan`, `Ambang & Biaya`, `Evaluasi Model`) dengan panel samping (*slide-over drawer*) untuk `Detail & Tren`, `Catat Hasil CMT`, dan `Input Harian`.

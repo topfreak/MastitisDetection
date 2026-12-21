@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import type {
   AppSettings,
   AppState,
+  AuthSession,
+  AuthUser,
   CMTRecord,
   CMTScore,
   CowRecord,
@@ -27,6 +29,8 @@ import {
   type ParsedCsvRow,
 } from './utils/decisionEngine.ts';
 import { loadAppState, resetAppState, saveAppState } from './utils/storage.ts';
+import { clearSession, loadSession, saveSession } from './utils/auth.ts';
+import { LoginView } from './components/LoginView.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { NotificationDrawer } from './components/NotificationDrawer.tsx';
 import { MobileShell } from './components/mobile/MobileShell.tsx';
@@ -72,6 +76,7 @@ function triggerCsvDownload(csv: string, filename: string) {
 
 export function App() {
   const isMobile = useIsMobile();
+  const [session, setSession] = useState<AuthSession | null>(() => loadSession());
   const [state, setState] = useState<AppState>(() => loadAppState());
   const [mobileScreen, setMobileScreen] = useState<MobileScreen>('M1');
   const [selectedCowId, setSelectedCowId] = useState<string | null>('C0693');
@@ -499,9 +504,34 @@ export function App() {
     }));
   };
 
+  const handleLogin = (user: AuthUser) => {
+    const nextSession: AuthSession = {
+      user,
+      loggedInAt: new Date().toISOString(),
+    };
+    saveSession(nextSession);
+    setSession(nextSession);
+    setToast(`Selamat datang, ${user.name}.`);
+  };
+
+  const handleLogout = () => {
+    clearSession();
+    setSession(null);
+    setDesktopDrawer(null);
+    setNotifOpen(false);
+    setMobileScreen('M1');
+  };
+
+  if (!session) {
+    return <LoginView onLogin={handleLogin} />;
+  }
+
+  const currentUser = session.user;
+
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <TopBar
+        currentUser={currentUser}
         syncStatus={state.syncStatus}
         lastSyncedAt={state.lastSyncedAt}
         pendingCount={pendingCount}
@@ -513,6 +543,7 @@ export function App() {
         onExportReadingsCsv={handleExportReadingsCsv}
         onExportCmtCsv={handleExportCmtCsv}
         onReset={handleReset}
+        onLogout={handleLogout}
       />
 
       {/* Automatically adapts to mobile (Kandang) vs desktop (Dashboard) */}
@@ -539,6 +570,7 @@ export function App() {
       ) : (
         <>
           <WebDashboard
+            currentUser={currentUser}
             activeTab={webTab}
             settings={state.settings}
             auditLog={state.auditLog}

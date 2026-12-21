@@ -6,11 +6,13 @@ import {
   CloudOff,
   Clock,
   Download,
+  LogOut,
   RotateCcw,
 } from 'lucide-react';
-import type { SyncStatus } from '../types/mastitis.ts';
+import type { AuthUser, SyncStatus } from '../types/mastitis.ts';
 
 interface TopBarProps {
+  currentUser: AuthUser;
   syncStatus: SyncStatus;
   lastSyncedAt?: string | null;
   pendingCount: number;
@@ -22,6 +24,7 @@ interface TopBarProps {
   onExportReadingsCsv: () => void;
   onExportCmtCsv: () => void;
   onReset: () => void;
+  onLogout: () => void;
 }
 
 const SYNC_STYLES: Record<SyncStatus, { classes: string; icon: typeof CloudCheck; hint: string }> = {
@@ -43,6 +46,7 @@ const SYNC_STYLES: Record<SyncStatus, { classes: string; icon: typeof CloudCheck
 };
 
 export function TopBar({
+  currentUser,
   syncStatus,
   lastSyncedAt,
   pendingCount,
@@ -54,6 +58,7 @@ export function TopBar({
   onExportReadingsCsv,
   onExportCmtCsv,
   onReset,
+  onLogout,
 }: TopBarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -200,6 +205,28 @@ export function TopBar({
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span className="hidden md:inline">Reset</span>
+          </button>
+
+          <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 lg:flex">
+            <div className="leading-tight">
+              <p className="max-w-[130px] truncate text-[11px] font-bold text-slate-900">
+                {currentUser.name}
+              </p>
+              <p className="text-[10px] font-medium text-teal-800">
+                {currentUser.roleLabel}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Keluar dari akun"
+            title={`Keluar (${currentUser.name})`}
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-teal-700"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden md:inline">Keluar</span>
           </button>
         </div>
       </div>

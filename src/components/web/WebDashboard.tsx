@@ -15,6 +15,7 @@ import {
 import type {
   AppSettings,
   AuditLogEntry,
+  AuthUser,
   CowRecord,
   CsvDatasetFormat,
   RiskActionLabel,
@@ -38,6 +39,7 @@ function getFormatLabel(format: CsvDatasetFormat): string {
 }
 
 interface WebDashboardProps {
+  currentUser: AuthUser;
   activeTab: WebTab;
   settings: AppSettings;
   auditLog: AuditLogEntry[];
@@ -63,6 +65,7 @@ const WEB_TABS: { id: WebTab; label: string; icon: typeof SlidersHorizontal }[] 
 ];
 
 export function WebDashboard({
+  currentUser,
   activeTab,
   settings,
   auditLog,
@@ -239,6 +242,7 @@ export function WebDashboard({
 
       {activeTab === 'W4' && (
         <W4ThresholdSettingsView
+          currentUser={currentUser}
           settings={settings}
           auditLog={auditLog}
           onSaveSettings={onSaveSettings}

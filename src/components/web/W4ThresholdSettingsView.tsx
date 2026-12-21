@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, History, Save, SlidersHorizontal, TrendingDown } from 'lucide-react';
-import type { AppSettings, AuditLogEntry } from '../../types/mastitis.ts';
+import type { AppSettings, AuditLogEntry, AuthUser } from '../../types/mastitis.ts';
 import { V4_THRESHOLD_PRESETS } from '../../data/seedData.ts';
 import {
   buildCostCurve,
@@ -11,6 +11,7 @@ import {
 } from '../../utils/decisionEngine.ts';
 
 interface W4ThresholdSettingsViewProps {
+  currentUser?: AuthUser;
   settings: AppSettings;
   auditLog: AuditLogEntry[];
   onSaveSettings: (next: AppSettings, note: string) => void;
@@ -21,6 +22,7 @@ function markerPercent(threshold: number): number {
 }
 
 export function W4ThresholdSettingsView({
+  currentUser,
   settings,
   auditLog,
   onSaveSettings,
@@ -28,7 +30,9 @@ export function W4ThresholdSettingsView({
   const [costFN, setCostFN] = useState(settings.costFN);
   const [costFP, setCostFP] = useState(settings.costFP);
   const [draftThreshold, setDraftThreshold] = useState(settings.activeThreshold);
-  const [changedBy, setChangedBy] = useState(settings.changedBy);
+  const [changedBy, setChangedBy] = useState(
+    currentUser ? `${currentUser.name} (${currentUser.roleLabel})` : settings.changedBy
+  );
   const [selectedPresetNote, setSelectedPresetNote] = useState('Penyesuaian manual ambang risiko.');
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
@@ -94,6 +98,13 @@ export function W4ThresholdSettingsView({
           </p>
         </div>
       </div>
+
+      {currentUser?.role === 'petugas' && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+          Anda masuk sebagai <strong>Petugas Kandang</strong>. Penyesuaian ambang dan biaya
+          disarankan dikoordinasikan dengan <strong>Dokter Hewan</strong> sebelum disimpan.
+        </div>
+      )}
 
       {savedMsg && (
         <div

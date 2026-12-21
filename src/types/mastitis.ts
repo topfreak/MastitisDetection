@@ -162,3 +162,24 @@ export interface AppState {
   settings: AppSettings;
   auditLog: AuditLogEntry[];
 }
+
+export type UserRole = 'dokter' | 'petugas';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  name: string;
+  role: UserRole;
+  roleLabel: string;
+  createdAt: string;
+}
+
+export interface StoredAccount extends AuthUser {
+  salt: string;
+  passwordHash: string;
+}
+
+export interface AuthSession {
+  user: AuthUser;
+  loggedInAt: string;
+}
