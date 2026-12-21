@@ -1,0 +1,10 @@
+{
+  "name": "Mastitis Detection",
+  "short_name": "Mastitis Detection",
+  "description": "Aplikasi pendukung keputusan deteksi dini mastitis sapi perah untuk kandang dan klinik.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f766e",
+  "lang": "id"
+}

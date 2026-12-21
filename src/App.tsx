@@ -1,0 +1,578 @@
+import { useEffect, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
+import type {
+  AppSettings,
+  AppState,
+  CMTRecord,
+  CMTScore,
+  CowRecord,
+  FollowUpAction,
+  MilkReading,
+  MilkReadingInput,
+  MilkingSession,
+  MobileScreen,
+  MobileTab,
+  QuarterKey,
+  SyncStatus,
+  WebTab,
+} from './types/mastitis.ts';
+import {
+  buildAlarmSummary,
+  computeRiskScore,
+  exportCmtToCsv,
+  exportHerdToCsv,
+  exportReadingsToCsv,
+  type ParsedCsvRow,
+} from './utils/decisionEngine.ts';
+import { loadAppState, resetAppState, saveAppState } from './utils/storage.ts';
+import { TopBar } from './components/TopBar.tsx';
+import { NotificationDrawer } from './components/NotificationDrawer.tsx';
+import { MobileShell } from './components/mobile/MobileShell.tsx';
+import { M2CowDetailView } from './components/mobile/M2CowDetailView.tsx';
+import { M3DailyInputView } from './components/mobile/M3DailyInputView.tsx';
+import { M4CmtFormView } from './components/mobile/M4CmtFormView.tsx';
+import { WebDashboard } from './components/web/WebDashboard.tsx';
+
+const SYNC_CYCLE: SyncStatus[] = ['Tersinkron', 'Menunggu', 'Gagal'];
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+
+type DesktopDrawerMode = null | 'detail' | 'cmt' | 'input';
+
+function useIsMobile(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isMobile;
+}
+
+function triggerCsvDownload(csv: string, filename: string) {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function App() {
+  const isMobile = useIsMobile();
+  const [state, setState] = useState<AppState>(() => loadAppState());
+  const [mobileScreen, setMobileScreen] = useState<MobileScreen>('M1');
+  const [selectedCowId, setSelectedCowId] = useState<string | null>('C0693');
+  const [webTab, setWebTab] = useState<WebTab>('kawanan');
+  const [desktopDrawer, setDesktopDrawer] = useState<DesktopDrawerMode>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveAppState(state);
+  }, [state]);
+
+  // Listen to real browser connectivity changes
+  useEffect(() => {
+    const onOffline = () => {
+      setState((prev) => ({ ...prev, syncStatus: 'Menunggu' }));
+      setToast('Perangkat offline — pencatatan tetap tersimpan aman di lokal.');
+    };
+    const onOnline = () => {
+      setToast('Koneksi kembali aktif — klik status sinkron bila ada antrean.');
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const alarm = useMemo(
+    () => buildAlarmSummary(state.cows, state.settings.activeThreshold),
+    [state.cows, state.settings.activeThreshold]
+  );
+
+  const pendingCount = useMemo(() => {
+    const r = state.readingsLog.filter((x) => x.syncState !== 'Tersinkron').length;
+    const c = state.cmtLog.filter((x) => x.syncState !== 'Tersinkron').length;
+    return r + c;
+  }, [state.readingsLog, state.cmtLog]);
+
+  const activeCow =
+    state.cows.find((c) => c.id === selectedCowId) ??
+    state.cows.find((c) => c.id === 'C0693') ??
+    state.cows[0];
+
+  const handleCycleSync = () => {
+    setState((prev) => {
+      const idx = SYNC_CYCLE.indexOf(prev.syncStatus);
+      const next = SYNC_CYCLE[(idx + 1) % SYNC_CYCLE.length];
+      if (next === 'Tersinkron') {
+        return {
+          ...prev,
+          syncStatus: next,
+          lastSyncedAt: new Date().toISOString(),
+          readingsLog: prev.readingsLog.map((r) => ({ ...r, syncState: 'Tersinkron' })),
+          cmtLog: prev.cmtLog.map((c) => ({ ...c, syncState: 'Tersinkron' })),
+        };
+      }
+      return { ...prev, syncStatus: next };
+    });
+  };
+
+  const handleExportHerdCsv = () => {
+    triggerCsvDownload(
+      exportHerdToCsv(state.cows, state.settings.activeThreshold),
+      'mastitis-detection-kawanan.csv'
+    );
+    setToast('CSV daftar kawanan berhasil diunduh.');
+  };
+
+  const handleExportReadingsCsv = () => {
+    triggerCsvDownload(
+      exportReadingsToCsv(state.readingsLog),
+      'mastitis-detection-riwayat-susu.csv'
+    );
+    setToast('CSV riwayat input susu berhasil diunduh.');
+  };
+
+  const handleExportCmtCsv = () => {
+    triggerCsvDownload(
+      exportCmtToCsv(state.cmtLog),
+      'mastitis-detection-riwayat-cmt.csv'
+    );
+    setToast('CSV riwayat hasil CMT berhasil diunduh.');
+  };
+
+  const handleReset = () => {
+    if (!window.confirm('Kembalikan seluruh data ke data awal?')) return;
+    const fresh = resetAppState();
+    setState(fresh);
+    setMobileScreen('M1');
+    setSelectedCowId('C0693');
+    setWebTab('kawanan');
+    setDesktopDrawer(null);
+    setNotifOpen(false);
+    setToast('Data dikembalikan ke data awal.');
+  };
+
+  const handleOpenDetail = (cowId: string) => {
+    setSelectedCowId(cowId);
+    if (isMobile) {
+      setMobileScreen('M2');
+    } else {
+      setDesktopDrawer('detail');
+    }
+    setNotifOpen(false);
+  };
+
+  const handleSnooze12h = () => {
+    const until = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    setState((prev) => ({ ...prev, snoozedUntil: until }));
+    setNotifOpen(false);
+    setToast('Pengingat ditunda 12 jam.');
+  };
+
+  const handleChangeMobileTab = (tab: MobileTab) => {
+    if (tab === 'hari-ini') setMobileScreen('M1');
+    if (tab === 'kawanan') setMobileScreen('kawanan');
+    if (tab === 'input') setMobileScreen('M3');
+    if (tab === 'riwayat') setMobileScreen('riwayat');
+  };
+
+  const handleSubmitReading = (
+    cowId: string,
+    reading: MilkReadingInput,
+    meta: { date: string; session: MilkingSession }
+  ) => {
+    const iso = new Date().toISOString();
+    const riskScore = computeRiskScore(reading);
+    const itemSync: SyncStatus =
+      state.syncStatus === 'Tersinkron' ? 'Menunggu' : state.syncStatus;
+
+    const newLog: MilkReading = {
+      id: `read-${Date.now()}`,
+      cowId,
+      date: meta.date,
+      session: meta.session,
+      recordedAt: iso,
+      ...reading,
+      riskScore,
+      syncState: itemSync,
+    };
+
+    const shortLabel = meta.date.slice(5).split('-').reverse().join('/');
+
+    setState((prev) => ({
+      ...prev,
+      syncStatus: itemSync,
+      cows: prev.cows.map((cow) => {
+        if (cow.id !== cowId) return cow;
+        const nextTrend = [
+          ...cow.trend7d.slice(1),
+          {
+            date: meta.date,
+            label: shortLabel,
+            ...reading,
+          },
+        ];
+        return {
+          ...cow,
+          latestReading: reading,
+          lastUpdated: iso,
+          riskScore,
+          checkedToday: false,
+          trend7d: nextTrend,
+        };
+      }),
+      readingsLog: [newLog, ...prev.readingsLog],
+    }));
+
+    setToast(`Input ${cowId} (${meta.session}) tersimpan (${itemSync}).`);
+  };
+
+  const handleImportReadings = (rows: ParsedCsvRow[]) => {
+    const now = new Date();
+    const iso = now.toISOString();
+    const dateStr = iso.slice(0, 10);
+    const shortLabel = dateStr.slice(5).split('-').reverse().join('/');
+
+    setState((prev) => {
+      const nextCows = [...prev.cows];
+      const newLogs: MilkReading[] = [];
+
+      rows.forEach((row, idx) => {
+        const reading: MilkReadingInput = {
+          tempC: row.tempC,
+          yieldL: row.yieldL,
+          ecMsCm: row.ecMsCm,
+          ph: row.ph,
+        };
+        const score = computeRiskScore(reading);
+        newLogs.push({
+          id: `read-imp-${Date.now()}-${idx}`,
+          cowId: row.cowId,
+          date: dateStr,
+          session: row.session,
+          recordedAt: iso,
+          ...reading,
+          riskScore: score,
+          syncState: 'Menunggu',
+        });
+
+        const existingIdx = nextCows.findIndex((c) => c.id === row.cowId);
+        if (existingIdx >= 0) {
+          const cow = nextCows[existingIdx];
+          nextCows[existingIdx] = {
+            ...cow,
+            latestReading: reading,
+            lastUpdated: iso,
+            riskScore: score,
+            checkedToday: false,
+            trend7d: [
+              ...cow.trend7d.slice(1),
+              { date: dateStr, label: shortLabel, ...reading },
+            ],
+          };
+        } else {
+          nextCows.push({
+            id: row.cowId,
+            name: `${row.cowId} — Impor CSV`,
+            group: 'Kandang Impor',
+            lactationStage: 'Awal',
+            latestReading: reading,
+            lastUpdated: iso,
+            riskScore: score,
+            checkedToday: false,
+            trend7d: [{ date: dateStr, label: shortLabel, ...reading }],
+            cmtHistory: [],
+          });
+        }
+      });
+
+      return {
+        ...prev,
+        syncStatus: 'Menunggu',
+        cows: nextCows,
+        readingsLog: [...newLogs, ...prev.readingsLog],
+      };
+    });
+
+    setToast(`${rows.length} baris data harian CSV berhasil diimpor.`);
+  };
+
+  const handleAddCow = (payload: {
+    id: string;
+    name: string;
+    group: string;
+    lactationStage: string;
+  }): string | null => {
+    const cleanId = payload.id.trim().toUpperCase();
+    if (!cleanId) return 'Lengkapi data: ID Sapi wajib diisi.';
+    if (state.cows.some((c) => c.id === cleanId)) {
+      return `ID ${cleanId} sudah terdaftar di daftar kawanan.`;
+    }
+    const iso = new Date().toISOString();
+    const dateStr = iso.slice(0, 10);
+    const shortLabel = dateStr.slice(5).split('-').reverse().join('/');
+    const baseReading: MilkReadingInput = {
+      tempC: 36.6,
+      yieldL: 20.0,
+      ecMsCm: 5.0,
+      ph: 6.62,
+    };
+    const newCow: CowRecord = {
+      id: cleanId,
+      name: payload.name
+        ? `${cleanId} — ${payload.name}`
+        : `${cleanId} — Laktasi ${payload.lactationStage}`,
+      group: payload.group,
+      lactationStage: payload.lactationStage,
+      latestReading: baseReading,
+      lastUpdated: iso,
+      riskScore: computeRiskScore(baseReading),
+      checkedToday: false,
+      trend7d: [{ date: dateStr, label: shortLabel, ...baseReading }],
+      cmtHistory: [],
+    };
+    setState((prev) => ({ ...prev, cows: [newCow, ...prev.cows] }));
+    setToast(`Sapi ${cleanId} ditambahkan ke daftar kawanan.`);
+    return null;
+  };
+
+  const handleDeleteCow = (cowId: string) => {
+    setState((prev) => ({
+      ...prev,
+      cows: prev.cows.filter((c) => c.id !== cowId),
+    }));
+    if (selectedCowId === cowId) {
+      setSelectedCowId(null);
+      setDesktopDrawer(null);
+    }
+    setToast(`Sapi ${cowId} dihapus dari kawanan aktif.`);
+  };
+
+  const handleSaveCmt = (
+    cowId: string,
+    quarters: Record<QuarterKey, CMTScore>,
+    followUp: FollowUpAction,
+    note: string
+  ) => {
+    const iso = new Date().toISOString();
+    const itemSync: SyncStatus =
+      state.syncStatus === 'Tersinkron' ? 'Tersinkron' : state.syncStatus;
+
+    const newCmt: CMTRecord = {
+      id: `cmt-${Date.now()}`,
+      cowId,
+      recordedAt: iso,
+      quarters,
+      followUp,
+      note,
+      syncState: itemSync,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      cows: prev.cows.map((cow) =>
+        cow.id === cowId
+          ? {
+              ...cow,
+              checkedToday: true,
+              cmtHistory: [newCmt, ...cow.cmtHistory],
+            }
+          : cow
+      ),
+      cmtLog: [newCmt, ...prev.cmtLog],
+    }));
+
+    setSelectedCowId(cowId);
+    if (isMobile) {
+      setMobileScreen('M1');
+    } else {
+      setDesktopDrawer('detail');
+    }
+    setToast(`Hasil CMT ${cowId} tersimpan (${followUp}).`);
+  };
+
+  const handleSaveSettings = (next: AppSettings, note: string) => {
+    setState((prev) => ({
+      ...prev,
+      settings: next,
+      auditLog: [
+        {
+          id: `audit-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          changedBy: next.changedBy,
+          previousThreshold: prev.settings.activeThreshold,
+          newThreshold: next.activeThreshold,
+          costFN: next.costFN,
+          costFP: next.costFP,
+          note,
+        },
+        ...prev.auditLog,
+      ],
+    }));
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 text-slate-900">
+      <TopBar
+        syncStatus={state.syncStatus}
+        lastSyncedAt={state.lastSyncedAt}
+        pendingCount={pendingCount}
+        flaggedCount={alarm.immediateCount + alarm.moderateCount}
+        snoozedUntil={state.snoozedUntil}
+        onCycleSync={handleCycleSync}
+        onOpenNotifications={() => setNotifOpen(true)}
+        onExportHerdCsv={handleExportHerdCsv}
+        onExportReadingsCsv={handleExportReadingsCsv}
+        onExportCmtCsv={handleExportCmtCsv}
+        onReset={handleReset}
+      />
+
+      {/* Automatically adapts to mobile (Kandang) vs desktop (Dashboard) */}
+      {isMobile ? (
+        <MobileShell
+          cows={state.cows}
+          readingsLog={state.readingsLog}
+          cmtLog={state.cmtLog}
+          activeThreshold={state.settings.activeThreshold}
+          screen={mobileScreen}
+          selectedCowId={selectedCowId}
+          onChangeTab={handleChangeMobileTab}
+          onSelectCow={handleOpenDetail}
+          onOpenCmtForm={(id) => {
+            setSelectedCowId(id);
+            setMobileScreen('M4');
+          }}
+          onBackFromDetail={() => setMobileScreen('M1')}
+          onBackFromCmt={() => setMobileScreen('M2')}
+          onSubmitReading={handleSubmitReading}
+          onSaveCmt={handleSaveCmt}
+          onAddCow={handleAddCow}
+        />
+      ) : (
+        <>
+          <WebDashboard
+            activeTab={webTab}
+            settings={state.settings}
+            auditLog={state.auditLog}
+            cows={state.cows}
+            onChangeTab={setWebTab}
+            onSaveSettings={handleSaveSettings}
+            onInspectCow={handleOpenDetail}
+            onOpenInputDrawer={() => setDesktopDrawer('input')}
+            onAddCow={handleAddCow}
+            onDeleteCow={handleDeleteCow}
+            onImportReadings={handleImportReadings}
+          />
+
+          <footer className="border-t border-slate-200 bg-white px-4 py-3 text-center text-xs text-slate-500">
+            Mastitis Detection · Kelompok 3 — AMIKOM · Pendukung keputusan skrining
+            awal (bukan diagnosis klinis; keputusan akhir pada uji CMT &amp; dokter hewan).
+          </footer>
+        </>
+      )}
+
+      {/* Desktop slide-over drawer for Detail (M2), CMT (M4), and Input Harian (M3) */}
+      {!isMobile && desktopDrawer && (
+        <div
+          className="no-print fixed inset-0 z-40 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDesktopDrawer(null)}
+        >
+          <div
+            className="flex h-full w-full max-w-md flex-col bg-slate-50 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+              <p className="text-sm font-extrabold text-slate-900">
+                {desktopDrawer === 'detail'
+                  ? 'Detail & Tren Sapi'
+                  : desktopDrawer === 'cmt'
+                    ? 'Catat Hasil CMT'
+                    : 'Input Pemerahan Harian'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setDesktopDrawer(null)}
+                aria-label="Tutup panel"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              {desktopDrawer === 'detail' && activeCow && (
+                <M2CowDetailView
+                  cow={activeCow}
+                  activeThreshold={state.settings.activeThreshold}
+                  onBack={() => setDesktopDrawer(null)}
+                  onRecordCmt={(id) => {
+                    setSelectedCowId(id);
+                    setDesktopDrawer('cmt');
+                  }}
+                />
+              )}
+              {desktopDrawer === 'cmt' && activeCow && (
+                <M4CmtFormView
+                  cow={activeCow}
+                  onBack={() => setDesktopDrawer('detail')}
+                  onSaveCmt={handleSaveCmt}
+                />
+              )}
+              {desktopDrawer === 'input' && (
+                <M3DailyInputView
+                  cows={state.cows}
+                  activeThreshold={state.settings.activeThreshold}
+                  onSubmitReading={handleSubmitReading}
+                  onOpenDetail={handleOpenDetail}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <NotificationDrawer
+        open={notifOpen}
+        alarm={alarm}
+        snoozedUntil={state.snoozedUntil}
+        onClose={() => setNotifOpen(false)}
+        onOpenDetail={handleOpenDetail}
+        onSnooze12h={handleSnooze12h}
+      />
+
+      {toast && (
+        <div
+          role="status"
+          className="no-print fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-lg md:bottom-5"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
