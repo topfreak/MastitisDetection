@@ -11,7 +11,7 @@ export type MobileTab = 'hari-ini' | 'kawanan' | 'input' | 'riwayat';
 
 export type MobileScreen = 'M1' | 'M2' | 'M3' | 'M4' | 'kawanan' | 'riwayat';
 
-export type WebTab = 'W4' | 'ringkasan-v4' | 'kawanan';
+export type WebTab = 'W4' | 'ringkasan-v4' | 'kawanan' | 'prioritas' | 'riwayat';
 
 export type CMTScore = 'Neg' | 'Trace' | '1' | '2' | '3';
 

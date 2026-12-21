@@ -13,6 +13,7 @@ import type { AuthUser, SyncStatus } from '../types/mastitis.ts';
 
 interface TopBarProps {
   currentUser: AuthUser;
+  canResetData: boolean;
   syncStatus: SyncStatus;
   lastSyncedAt?: string | null;
   pendingCount: number;
@@ -47,6 +48,7 @@ const SYNC_STYLES: Record<SyncStatus, { classes: string; icon: typeof CloudCheck
 
 export function TopBar({
   currentUser,
+  canResetData,
   syncStatus,
   lastSyncedAt,
   pendingCount,
@@ -196,23 +198,35 @@ export function TopBar({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onReset}
-            aria-label="Reset data"
-            title="Kembalikan ke data awal"
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-900 focus-visible:outline-2 focus-visible:outline-rose-700"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden md:inline">Reset</span>
-          </button>
+          {canResetData && (
+            <button
+              type="button"
+              onClick={onReset}
+              aria-label="Reset data"
+              title="Kembalikan ke data awal"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-900 focus-visible:outline-2 focus-visible:outline-rose-700"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Reset</span>
+            </button>
+          )}
 
-          <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 lg:flex">
+          <div
+            className={`hidden items-center gap-2 rounded-lg border px-2.5 py-1 lg:flex ${
+              currentUser.role === 'dokter'
+                ? 'border-teal-200 bg-teal-50/70'
+                : 'border-amber-200 bg-amber-50/70'
+            }`}
+          >
             <div className="leading-tight">
               <p className="max-w-[130px] truncate text-[11px] font-bold text-slate-900">
                 {currentUser.name}
               </p>
-              <p className="text-[10px] font-medium text-teal-800">
+              <p
+                className={`text-[10px] font-bold ${
+                  currentUser.role === 'dokter' ? 'text-teal-800' : 'text-amber-900'
+                }`}
+              >
                 {currentUser.roleLabel}
               </p>
             </div>

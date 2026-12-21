@@ -3,10 +3,63 @@ import type {
   AuthUser,
   StoredAccount,
   UserRole,
+  WebTab,
 } from '../types/mastitis.ts';
 
 export const ACCOUNTS_STORAGE_KEY = 'mastitis_detection_accounts_v1';
 export const SESSION_STORAGE_KEY = 'mastitis_detection_session_v1';
+
+export interface RolePermissions {
+  canViewKawanan: boolean;
+  canInputReading: boolean;
+  canRecordCmt: boolean;
+  canAddCow: boolean;
+  canExportCsv: boolean;
+  canPrintReport: boolean;
+  canImportCsv: boolean;
+  canDeleteCow: boolean;
+  canEditThresholds: boolean;
+  canViewModelEval: boolean;
+  canResetData: boolean;
+  allowedWebTabs: WebTab[];
+}
+
+export function getRolePermissions(role: UserRole): RolePermissions {
+  if (role === 'dokter') {
+    return {
+      canViewKawanan: true,
+      canInputReading: true,
+      canRecordCmt: true,
+      canAddCow: true,
+      canExportCsv: true,
+      canPrintReport: true,
+      canImportCsv: true,
+      canDeleteCow: true,
+      canEditThresholds: true,
+      canViewModelEval: true,
+      canResetData: true,
+      allowedWebTabs: ['kawanan', 'W4', 'ringkasan-v4'],
+    };
+  }
+  return {
+    canViewKawanan: true,
+    canInputReading: true,
+    canRecordCmt: true,
+    canAddCow: true,
+    canExportCsv: true,
+    canPrintReport: true,
+    canImportCsv: false,
+    canDeleteCow: false,
+    canEditThresholds: false,
+    canViewModelEval: false,
+    canResetData: false,
+    allowedWebTabs: ['prioritas', 'kawanan', 'riwayat'],
+  };
+}
+
+export function getDefaultWebTab(role: UserRole): WebTab {
+  return role === 'dokter' ? 'kawanan' : 'prioritas';
+}
 
 export function getRoleLabel(role: UserRole): string {
   return role === 'dokter' ? 'Dokter Hewan' : 'Petugas Kandang';

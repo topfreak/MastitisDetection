@@ -29,7 +29,13 @@ import {
   type ParsedCsvRow,
 } from './utils/decisionEngine.ts';
 import { loadAppState, resetAppState, saveAppState } from './utils/storage.ts';
-import { clearSession, loadSession, saveSession } from './utils/auth.ts';
+import {
+  clearSession,
+  getDefaultWebTab,
+  getRolePermissions,
+  loadSession,
+  saveSession,
+} from './utils/auth.ts';
 import { LoginView } from './components/LoginView.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { NotificationDrawer } from './components/NotificationDrawer.tsx';
@@ -80,7 +86,9 @@ export function App() {
   const [state, setState] = useState<AppState>(() => loadAppState());
   const [mobileScreen, setMobileScreen] = useState<MobileScreen>('M1');
   const [selectedCowId, setSelectedCowId] = useState<string | null>('C0693');
-  const [webTab, setWebTab] = useState<WebTab>('kawanan');
+  const [webTab, setWebTab] = useState<WebTab>(() =>
+    session ? getDefaultWebTab(session.user.role) : 'kawanan'
+  );
   const [desktopDrawer, setDesktopDrawer] = useState<DesktopDrawerMode>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -170,12 +178,16 @@ export function App() {
   };
 
   const handleReset = () => {
+    if (!session || !getRolePermissions(session.user.role).canResetData) {
+      setToast('Akses terbatas: hanya Dokter Hewan yang dapat mereset data.');
+      return;
+    }
     if (!window.confirm('Kembalikan seluruh data ke data awal?')) return;
     const fresh = resetAppState();
     setState(fresh);
     setMobileScreen('M1');
     setSelectedCowId('C0693');
-    setWebTab('kawanan');
+    setWebTab(getDefaultWebTab(session.user.role));
     setDesktopDrawer(null);
     setNotifOpen(false);
     setToast('Data dikembalikan ke data awal.');
@@ -257,6 +269,10 @@ export function App() {
   };
 
   const handleImportReadings = (parsed: ParsedCsvResult) => {
+    if (!session || !getRolePermissions(session.user.role).canImportCsv) {
+      setToast('Akses terbatas: impor CSV hanya tersedia untuk Dokter Hewan.');
+      return;
+    }
     const now = new Date();
     const iso = now.toISOString();
     const dateStr = iso.slice(0, 10);
@@ -430,6 +446,10 @@ export function App() {
   };
 
   const handleDeleteCow = (cowId: string) => {
+    if (!session || !getRolePermissions(session.user.role).canDeleteCow) {
+      setToast('Akses terbatas: penghapusan data sapi hanya untuk Dokter Hewan.');
+      return;
+    }
     setState((prev) => ({
       ...prev,
       cows: prev.cows.filter((c) => c.id !== cowId),
@@ -485,6 +505,10 @@ export function App() {
   };
 
   const handleSaveSettings = (next: AppSettings, note: string) => {
+    if (!session || !getRolePermissions(session.user.role).canEditThresholds) {
+      setToast('Akses terbatas: pengaturan ambang hanya untuk Dokter Hewan.');
+      return;
+    }
     setState((prev) => ({
       ...prev,
       settings: next,
@@ -511,7 +535,9 @@ export function App() {
     };
     saveSession(nextSession);
     setSession(nextSession);
-    setToast(`Selamat datang, ${user.name}.`);
+    setWebTab(getDefaultWebTab(user.role));
+    setMobileScreen('M1');
+    setToast(`Selamat datang, ${user.name} (${user.roleLabel}).`);
   };
 
   const handleLogout = () => {
@@ -527,11 +553,13 @@ export function App() {
   }
 
   const currentUser = session.user;
+  const permissions = getRolePermissions(currentUser.role);
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <TopBar
         currentUser={currentUser}
+        canResetData={permissions.canResetData}
         syncStatus={state.syncStatus}
         lastSyncedAt={state.lastSyncedAt}
         pendingCount={pendingCount}
@@ -575,9 +603,15 @@ export function App() {
             settings={state.settings}
             auditLog={state.auditLog}
             cows={state.cows}
+            readingsLog={state.readingsLog}
+            cmtLog={state.cmtLog}
             onChangeTab={setWebTab}
             onSaveSettings={handleSaveSettings}
             onInspectCow={handleOpenDetail}
+            onOpenCmtDrawer={(id) => {
+              setSelectedCowId(id);
+              setDesktopDrawer('cmt');
+            }}
             onOpenInputDrawer={() => setDesktopDrawer('input')}
             onAddCow={handleAddCow}
             onDeleteCow={handleDeleteCow}

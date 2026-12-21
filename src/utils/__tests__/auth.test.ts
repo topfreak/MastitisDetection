@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   authenticate,
   createDefaultAccounts,
+  getDefaultWebTab,
+  getRolePermissions,
   hashPassword,
   registerAccount,
 } from '../auth.ts';
@@ -108,4 +110,28 @@ test('registerAccount validates input, prevents duplicates, and allows login', a
     const login = await authenticate('staf_kandang', 'password123', created.accounts);
     assert.equal(login.ok, true);
   }
+});
+
+test('getRolePermissions strictly separates dokter and petugas capabilities', () => {
+  const dokter = getRolePermissions('dokter');
+  const petugas = getRolePermissions('petugas');
+
+  assert.equal(dokter.canImportCsv, true);
+  assert.equal(dokter.canDeleteCow, true);
+  assert.equal(dokter.canEditThresholds, true);
+  assert.equal(dokter.canViewModelEval, true);
+  assert.equal(dokter.canResetData, true);
+  assert.equal(getDefaultWebTab('dokter'), 'kawanan');
+  assert.deepEqual(dokter.allowedWebTabs, ['kawanan', 'W4', 'ringkasan-v4']);
+
+  assert.equal(petugas.canInputReading, true);
+  assert.equal(petugas.canRecordCmt, true);
+  assert.equal(petugas.canAddCow, true);
+  assert.equal(petugas.canImportCsv, false);
+  assert.equal(petugas.canDeleteCow, false);
+  assert.equal(petugas.canEditThresholds, false);
+  assert.equal(petugas.canViewModelEval, false);
+  assert.equal(petugas.canResetData, false);
+  assert.equal(getDefaultWebTab('petugas'), 'prioritas');
+  assert.deepEqual(petugas.allowedWebTabs, ['prioritas', 'kawanan', 'riwayat']);
 });
