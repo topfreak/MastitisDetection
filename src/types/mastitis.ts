@@ -57,12 +57,35 @@ export interface CMTRecord {
   syncState: SyncStatus;
 }
 
+export type CsvDatasetFormat = 'template' | 'milk-dataset' | 'clinical-dataset';
+
+export interface ClinicalMeta {
+  breed: string;
+  monthsPostpartum: number;
+  previousMastitis: number;
+  temperatureRaw: number;
+  hardness: number;
+  pain: number;
+  milkVisibility: number;
+  quarterMax: Record<QuarterKey, number>;
+  sourceDay?: number;
+}
+
+export interface MilkDatasetMeta {
+  scc?: number;
+  clotting?: number;
+  sourceDay?: number;
+}
+
 export interface CowRecord {
   id: string;
   name: string;
   group: string;
   lactationStage: string;
+  dataSource?: CsvDatasetFormat;
   latestReading: MilkReadingInput;
+  clinicalMeta?: ClinicalMeta;
+  milkMeta?: MilkDatasetMeta;
   lastUpdated: string; // ISO string
   riskScore: number; // 0..1
   checkedToday: boolean;

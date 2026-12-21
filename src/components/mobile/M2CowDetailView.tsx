@@ -5,6 +5,7 @@ import {
   MILK_RANGES,
   buildNaturalFrequencyText,
   classifyRisk,
+  getClinicalReasonFactors,
   getTopReasonFactors,
 } from '../../utils/decisionEngine.ts';
 
@@ -70,8 +71,11 @@ export function M2CowDetailView({
 }: M2CowDetailViewProps) {
   const [metric, setMetric] = useState<TrendMetricKey>('ecMsCm');
   const status = classifyRisk(cow.riskScore, activeThreshold);
+  const clinical = cow.clinicalMeta;
   const frequencyText = buildNaturalFrequencyText(cow.riskScore);
-  const reasons = getTopReasonFactors(cow.latestReading);
+  const reasons = clinical
+    ? getClinicalReasonFactors(clinical)
+    : getTopReasonFactors(cow.latestReading);
   const meta = METRIC_META[metric];
 
   const bannerClasses =
@@ -151,42 +155,157 @@ export function M2CowDetailView({
         <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed opacity-90">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            Saran skrining berbasis pola 4 ukuran susu. Konfirmasi akhir tetap melalui uji CMT dan
-            pemeriksaan dokter hewan.
+            {clinical
+              ? 'Saran skrining berbasis observasi klinis ambing (Dataset 1). Konfirmasi akhir tetap melalui uji CMT dan pemeriksaan dokter hewan.'
+              : 'Saran skrining berbasis pola 4 ukuran susu. Konfirmasi akhir tetap melalui uji CMT dan pemeriksaan dokter hewan.'}
           </span>
         </p>
       </section>
 
-      {/* Current 4 readings summary */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-[11px] font-semibold text-slate-600">Konduktivitas (EC)</p>
-          <p className="text-lg font-extrabold text-slate-900">
-            {cow.latestReading.ecMsCm.toFixed(2)}{' '}
-            <span className="text-xs font-medium text-slate-600">mS/cm</span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-[11px] font-semibold text-slate-600">Suhu susu</p>
-          <p className="text-lg font-extrabold text-slate-900">
-            {cow.latestReading.tempC.toFixed(1)}{' '}
-            <span className="text-xs font-medium text-slate-600">°C</span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-[11px] font-semibold text-slate-600">Produksi susu</p>
-          <p className="text-lg font-extrabold text-slate-900">
-            {cow.latestReading.yieldL.toFixed(1)}{' '}
-            <span className="text-xs font-medium text-slate-600">L</span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-[11px] font-semibold text-slate-600">pH susu</p>
-          <p className="text-lg font-extrabold text-slate-900">
-            {cow.latestReading.ph.toFixed(2)}
-          </p>
-        </div>
-      </div>
+      {/* Clinical metadata (Dataset 1) OR 4 milk readings (Template / Dataset 2) */}
+      {clinical ? (
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Data Klinis Ambing (Dataset 1)
+            </h3>
+            {clinical.sourceDay !== undefined && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                Hari ke-{clinical.sourceDay}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">Ras</p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">{clinical.breed}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">
+                Bulan Pasca Melahirkan
+              </p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {clinical.monthsPostpartum} bln
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">Riwayat Sebelumnya</p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {clinical.previousMastitis > 0 ? 'Ya' : 'Tidak'}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">Suhu (Data D1)</p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {clinical.temperatureRaw}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">Kekerasan Ambing</p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {clinical.hardness > 0 ? 'Terdeteksi' : 'Tidak'}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">Nyeri Ambing</p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {clinical.pain > 0 ? 'Terdeteksi' : 'Tidak'}
+              </p>
+            </div>
+            <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+              <p className="text-[11px] font-semibold text-slate-600">
+                Perubahan Tampilan Susu
+              </p>
+              <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                {clinical.milkVisibility > 0 ? 'Terdeteksi' : 'Tidak'}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p className="text-[11px] font-bold text-slate-700">
+              Skor Kuartir Maks (FL / FR / RL / RR)
+            </p>
+            <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+              {(['FL', 'FR', 'RL', 'RR'] as const).map((q) => {
+                const val = clinical.quarterMax[q];
+                const pct = Math.max(8, Math.min(100, Math.round((val / 400) * 100)));
+                const elevated = val >= 295;
+                return (
+                  <div key={q} className="space-y-1">
+                    <div className="mx-auto flex h-16 w-7 items-end overflow-hidden rounded-lg bg-slate-200">
+                      <div
+                        className={`w-full rounded-t-lg ${elevated ? 'bg-rose-600' : 'bg-teal-600'}`}
+                        style={{ height: `${pct}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] font-extrabold text-slate-900">{val}</p>
+                    <p className="text-[10px] font-semibold text-slate-500">{q}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-semibold text-slate-600">Konduktivitas (EC)</p>
+              <p className="text-lg font-extrabold text-slate-900">
+                {cow.latestReading.ecMsCm.toFixed(2)}{' '}
+                <span className="text-xs font-medium text-slate-600">mS/cm</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-semibold text-slate-600">Suhu susu</p>
+              <p className="text-lg font-extrabold text-slate-900">
+                {cow.latestReading.tempC.toFixed(1)}{' '}
+                <span className="text-xs font-medium text-slate-600">°C</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-semibold text-slate-600">Produksi susu</p>
+              <p className="text-lg font-extrabold text-slate-900">
+                {cow.latestReading.yieldL.toFixed(1)}{' '}
+                <span className="text-xs font-medium text-slate-600">L</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-[11px] font-semibold text-slate-600">pH susu</p>
+              <p className="text-lg font-extrabold text-slate-900">
+                {cow.latestReading.ph.toFixed(2)}
+              </p>
+            </div>
+          </div>
+
+          {cow.milkMeta &&
+            (cow.milkMeta.scc !== undefined || cow.milkMeta.clotting !== undefined) && (
+              <div className="grid grid-cols-2 gap-2.5">
+                {cow.milkMeta.scc !== undefined && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      Sel Somatik (SCC)
+                    </p>
+                    <p className="text-sm font-extrabold text-slate-900">
+                      {cow.milkMeta.scc}
+                    </p>
+                  </div>
+                )}
+                {cow.milkMeta.clotting !== undefined && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      Penggumpalan Susu
+                    </p>
+                    <p className="text-sm font-extrabold text-slate-900">
+                      {cow.milkMeta.clotting > 0 ? 'Ya' : 'Tidak'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+        </>
+      )}
 
       {/* Mengapa? — maks 3 bar kualitatif TANPA angka mentah */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -218,7 +337,8 @@ export function M2CowDetailView({
         </ul>
       </section>
 
-      {/* Tren 7 hari SVG chart */}
+      {/* Tren 7 hari SVG chart (only for milk sensor records) */}
+      {!clinical && (
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-extrabold text-slate-900">Tren 7 hari</h3>
@@ -342,6 +462,7 @@ export function M2CowDetailView({
           </svg>
         </div>
       </section>
+      )}
 
       {/* Riwayat CMT */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4">

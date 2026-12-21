@@ -18,10 +18,12 @@ import type {
 } from './types/mastitis.ts';
 import {
   buildAlarmSummary,
+  computeClinicalRiskScore,
   computeRiskScore,
   exportCmtToCsv,
   exportHerdToCsv,
   exportReadingsToCsv,
+  type ParsedCsvResult,
   type ParsedCsvRow,
 } from './utils/decisionEngine.ts';
 import { loadAppState, resetAppState, saveAppState } from './utils/storage.ts';
@@ -249,74 +251,138 @@ export function App() {
     setToast(`Input ${cowId} (${meta.session}) tersimpan (${itemSync}).`);
   };
 
-  const handleImportReadings = (rows: ParsedCsvRow[]) => {
+  const handleImportReadings = (parsed: ParsedCsvResult) => {
     const now = new Date();
     const iso = now.toISOString();
     const dateStr = iso.slice(0, 10);
     const shortLabel = dateStr.slice(5).split('-').reverse().join('/');
+    const MAX_READINGS_LOG = 300;
+
+    // Group rows by cowId so multi-day datasets (e.g. 6,600 rows / 1,100 cows)
+    // aggregate cleanly into one CowRecord per cow with up to 7 trend points.
+    const grouped = new Map<string, ParsedCsvRow[]>();
+    for (const row of parsed.rows) {
+      const list = grouped.get(row.cowId);
+      if (list) list.push(row);
+      else grouped.set(row.cowId, [row]);
+    }
+
+    const formatGroupName =
+      parsed.format === 'clinical-dataset'
+        ? 'Dataset 1 — Klinis'
+        : parsed.format === 'milk-dataset'
+          ? 'Dataset 2 — Sensor'
+          : 'Kandang Impor';
+
+    const formatLabel =
+      parsed.format === 'clinical-dataset'
+        ? 'Dataset 1 (Klinis Ambing)'
+        : parsed.format === 'milk-dataset'
+          ? 'Dataset 2 (Sensor Susu)'
+          : 'Template CSV';
 
     setState((prev) => {
-      const nextCows = [...prev.cows];
+      const cowMap = new Map<string, CowRecord>();
+      for (const cow of prev.cows) {
+        cowMap.set(cow.id, cow);
+      }
+
       const newLogs: MilkReading[] = [];
+      let logIdx = 0;
 
-      rows.forEach((row, idx) => {
-        const reading: MilkReadingInput = {
-          tempC: row.tempC,
-          yieldL: row.yieldL,
-          ecMsCm: row.ecMsCm,
-          ph: row.ph,
+      grouped.forEach((cowRows, cowId) => {
+        const sorted = [...cowRows].sort((a, b) => (a.day ?? 0) - (b.day ?? 0));
+        const latest = sorted[sorted.length - 1];
+        const latestReading: MilkReadingInput = {
+          tempC: latest.tempC,
+          yieldL: latest.yieldL,
+          ecMsCm: latest.ecMsCm,
+          ph: latest.ph,
         };
-        const score = computeRiskScore(reading);
-        newLogs.push({
-          id: `read-imp-${Date.now()}-${idx}`,
-          cowId: row.cowId,
-          date: dateStr,
-          session: row.session,
-          recordedAt: iso,
-          ...reading,
-          riskScore: score,
-          syncState: 'Menunggu',
-        });
+        const latestScore =
+          latest.riskScore ??
+          (latest.clinicalMeta
+            ? computeClinicalRiskScore(latest.clinicalMeta)
+            : computeRiskScore(latestReading));
 
-        const existingIdx = nextCows.findIndex((c) => c.id === row.cowId);
-        if (existingIdx >= 0) {
-          const cow = nextCows[existingIdx];
-          nextCows[existingIdx] = {
-            ...cow,
-            latestReading: reading,
+        const tail = sorted.slice(-7);
+        const importedTrend = tail.map((r, i) => ({
+          date: r.day !== undefined ? `H${r.day}` : `${dateStr}-${i}`,
+          label: r.day !== undefined ? `H${r.day}` : shortLabel,
+          tempC: r.tempC,
+          yieldL: r.yieldL,
+          ecMsCm: r.ecMsCm,
+          ph: r.ph,
+        }));
+
+        if (parsed.format !== 'clinical-dataset') {
+          newLogs.push({
+            id: `read-imp-${Date.now()}-${logIdx++}`,
+            cowId,
+            date: dateStr,
+            session: latest.session,
+            recordedAt: iso,
+            ...latestReading,
+            riskScore: latestScore,
+            syncState: 'Menunggu',
+          });
+        }
+
+        const existing = cowMap.get(cowId);
+        if (existing) {
+          const mergedTrend =
+            importedTrend.length >= 2
+              ? importedTrend
+              : [...existing.trend7d.slice(1), importedTrend[0]];
+          cowMap.set(cowId, {
+            ...existing,
+            dataSource: parsed.format,
+            latestReading,
+            clinicalMeta: latest.clinicalMeta ?? existing.clinicalMeta,
+            milkMeta: latest.milkMeta ?? existing.milkMeta,
             lastUpdated: iso,
-            riskScore: score,
+            riskScore: latestScore,
             checkedToday: false,
-            trend7d: [
-              ...cow.trend7d.slice(1),
-              { date: dateStr, label: shortLabel, ...reading },
-            ],
-          };
+            trend7d: mergedTrend,
+          });
         } else {
-          nextCows.push({
-            id: row.cowId,
-            name: `${row.cowId} — Impor CSV`,
-            group: 'Kandang Impor',
-            lactationStage: 'Awal',
-            latestReading: reading,
+          const lactationStage = latest.clinicalMeta
+            ? `${latest.clinicalMeta.monthsPostpartum} bln`
+            : 'Awal';
+          cowMap.set(cowId, {
+            id: cowId,
+            name: `${cowId} — ${formatGroupName}`,
+            group: formatGroupName,
+            lactationStage,
+            dataSource: parsed.format,
+            latestReading,
+            clinicalMeta: latest.clinicalMeta,
+            milkMeta: latest.milkMeta,
             lastUpdated: iso,
-            riskScore: score,
+            riskScore: latestScore,
             checkedToday: false,
-            trend7d: [{ date: dateStr, label: shortLabel, ...reading }],
+            trend7d: importedTrend,
             cmtHistory: [],
           });
         }
       });
 
+      const cappedLogs =
+        newLogs.length > 0
+          ? [...newLogs, ...prev.readingsLog].slice(0, MAX_READINGS_LOG)
+          : prev.readingsLog;
+
       return {
         ...prev,
         syncStatus: 'Menunggu',
-        cows: nextCows,
-        readingsLog: [...newLogs, ...prev.readingsLog],
+        cows: Array.from(cowMap.values()),
+        readingsLog: cappedLogs,
       };
     });
 
-    setToast(`${rows.length} baris data harian CSV berhasil diimpor.`);
+    setToast(
+      `${parsed.rows.length} baris (${grouped.size} sapi) dari ${formatLabel} berhasil diimpor.`
+    );
   };
 
   const handleAddCow = (payload: {

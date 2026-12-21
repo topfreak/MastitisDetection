@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ListChecks,
   Plus,
   Printer,
+  Search,
   SlidersHorizontal,
   Trash2,
   Upload,
@@ -13,16 +16,26 @@ import type {
   AppSettings,
   AuditLogEntry,
   CowRecord,
+  CsvDatasetFormat,
+  RiskActionLabel,
   WebTab,
 } from '../../types/mastitis.ts';
 import {
   classifyRisk,
   formatDecimalID,
   parseReadingsCsv,
-  type ParsedCsvRow,
+  type ParsedCsvResult,
 } from '../../utils/decisionEngine.ts';
 import { W4ThresholdSettingsView } from './W4ThresholdSettingsView.tsx';
 import { V4SummaryTab } from './V4SummaryTab.tsx';
+
+const PAGE_SIZE = 50;
+
+function getFormatLabel(format: CsvDatasetFormat): string {
+  if (format === 'clinical-dataset') return 'Dataset 1 — Klinis Ambing';
+  if (format === 'milk-dataset') return 'Dataset 2 — Sensor Susu';
+  return 'Template Aplikasi';
+}
 
 interface WebDashboardProps {
   activeTab: WebTab;
@@ -40,7 +53,7 @@ interface WebDashboardProps {
     lactationStage: string;
   }) => string | null;
   onDeleteCow: (cowId: string) => void;
-  onImportReadings: (rows: ParsedCsvRow[]) => void;
+  onImportReadings: (parsed: ParsedCsvResult) => void;
 }
 
 const WEB_TABS: { id: WebTab; label: string; icon: typeof SlidersHorizontal }[] = [
@@ -70,9 +83,14 @@ export function WebDashboard({
   const [showAddForm, setShowAddForm] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [importStatus, setImportStatus] = useState<{
+    format: CsvDatasetFormat;
     ok: number;
+    uniqueCows: number;
     errors: string[];
   } | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | RiskActionLabel>('all');
+  const [page, setPage] = useState(1);
 
   const handleCreateCow = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,12 +132,44 @@ export function WebDashboard({
     if (!file) return;
     const text = await file.text();
     const parsed = parseReadingsCsv(text);
+    const uniqueCows = new Set(parsed.rows.map((r) => r.cowId)).size;
     if (parsed.rows.length > 0) {
-      onImportReadings(parsed.rows);
+      onImportReadings(parsed);
+      setPage(1);
     }
-    setImportStatus({ ok: parsed.rows.length, errors: parsed.errors });
+    setImportStatus({
+      format: parsed.format,
+      ok: parsed.rows.length,
+      uniqueCows,
+      errors: parsed.errors,
+    });
     e.target.value = '';
   };
+
+  const filteredCows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return [...cows]
+      .sort((a, b) => b.riskScore - a.riskScore)
+      .filter((cow) => {
+        if (q) {
+          const matchId = cow.id.toLowerCase().includes(q);
+          const matchGroup = cow.group.toLowerCase().includes(q);
+          const matchBreed = cow.clinicalMeta?.breed.toLowerCase().includes(q) ?? false;
+          if (!matchId && !matchGroup && !matchBreed) return false;
+        }
+        if (statusFilter !== 'all') {
+          return classifyRisk(cow.riskScore, settings.activeThreshold) === statusFilter;
+        }
+        return true;
+      });
+  }, [cows, searchQuery, statusFilter, settings.activeThreshold]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedCows = useMemo(
+    () => filteredCows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredCows, safePage]
+  );
 
   const immediateCount = cows.filter(
     (c) =>
@@ -205,7 +255,10 @@ export function WebDashboard({
                 Status Kawanan Saat Ini (Ambang {formatDecimalID(settings.activeThreshold, 3)})
               </h2>
               <p className="text-xs text-slate-600">
-                Kelola daftar ternak, impor catatan harian CSV, atau cetak laporan pemeriksaan CMT.
+                Mendukung impor <strong>Template CSV</strong>,{' '}
+                <strong>Dataset 1</strong> (clinical_mastitis_cows.csv), dan{' '}
+                <strong>Dataset 2</strong> (cow_milk_mastitis_dataset.csv) dengan pemisah{' '}
+                <code>,</code> atau <code>;</code>.
               </p>
             </div>
             <div className="no-print flex flex-wrap gap-2">
@@ -320,7 +373,8 @@ export function WebDashboard({
               className="rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs text-slate-800"
             >
               <p className="font-bold">
-                Hasil Impor CSV: {importStatus.ok} baris valid diterapkan,{' '}
+                Hasil Impor CSV ({getFormatLabel(importStatus.format)}):{' '}
+                {importStatus.ok} baris valid diterapkan ({importStatus.uniqueCows} sapi unik),{' '}
                 {importStatus.errors.length} baris dilewati.
               </p>
               {importStatus.errors.length > 0 && (
@@ -333,12 +387,47 @@ export function WebDashboard({
             </div>
           )}
 
+          {/* Search & status filter bar for large herds */}
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <label className="relative min-w-[220px] flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Cari ID sapi, kandang, atau ras..."
+                aria-label="Cari ID sapi, kandang, atau ras"
+                className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none"
+              />
+            </label>
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as 'all' | RiskActionLabel);
+                setPage(1);
+              }}
+              aria-label="Filter status tindakan"
+              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 focus:border-teal-700 focus:outline-none"
+            >
+              <option value="all">Semua status ({cows.length})</option>
+              <option value="Perlu cek CMT segera">Perlu cek CMT segera</option>
+              <option value="Perlu cek CMT">Perlu cek CMT</option>
+              <option value="Tidak perlu tindakan">Tidak perlu tindakan</option>
+            </select>
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-slate-700">
                   <th className="px-3 py-2.5 font-bold">ID Sapi</th>
-                  <th className="px-3 py-2.5 font-bold">Kandang</th>
+                  <th className="px-3 py-2.5 font-bold">Kandang / Sumber</th>
                   <th className="px-3 py-2.5 text-right font-bold">Suhu (°C)</th>
                   <th className="px-3 py-2.5 text-right font-bold">Produksi (L)</th>
                   <th className="px-3 py-2.5 text-right font-bold">EC (mS/cm)</th>
@@ -349,78 +438,123 @@ export function WebDashboard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-900">
-                {[...cows]
-                  .sort((a, b) => b.riskScore - a.riskScore)
-                  .map((cow) => {
-                    const status = classifyRisk(cow.riskScore, settings.activeThreshold);
-                    const badgeClass =
-                      status === 'Perlu cek CMT segera'
-                        ? 'bg-rose-100 text-rose-900 border-rose-300'
-                        : status === 'Perlu cek CMT'
-                          ? 'bg-amber-100 text-amber-950 border-amber-300'
-                          : 'bg-emerald-100 text-emerald-900 border-emerald-300';
-                    return (
-                      <tr key={cow.id}>
-                        <td className="px-3 py-2.5">
-                          <p className="font-extrabold">{cow.id}</p>
-                          <p className="text-[11px] text-slate-600">{cow.lactationStage}</p>
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-700">{cow.group}</td>
-                        <td className="px-3 py-2.5 text-right">
-                          {cow.latestReading.tempC.toFixed(1)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          {cow.latestReading.yieldL.toFixed(1)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          {cow.latestReading.ecMsCm.toFixed(2)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          {cow.latestReading.ph.toFixed(2)}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span
-                            className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                {pagedCows.map((cow) => {
+                  const status = classifyRisk(cow.riskScore, settings.activeThreshold);
+                  const isClinical = Boolean(cow.clinicalMeta);
+                  const badgeClass =
+                    status === 'Perlu cek CMT segera'
+                      ? 'bg-rose-100 text-rose-900 border-rose-300'
+                      : status === 'Perlu cek CMT'
+                        ? 'bg-amber-100 text-amber-950 border-amber-300'
+                        : 'bg-emerald-100 text-emerald-900 border-emerald-300';
+                  return (
+                    <tr key={cow.id}>
+                      <td className="px-3 py-2.5">
+                        <p className="font-extrabold">{cow.id}</p>
+                        <p className="text-[11px] text-slate-600">
+                          {isClinical && cow.clinicalMeta
+                            ? `${cow.clinicalMeta.breed} · ${cow.lactationStage}`
+                            : cow.lactationStage}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-700">{cow.group}</td>
+                      <td className="px-3 py-2.5 text-right">
+                        {isClinical && cow.clinicalMeta
+                          ? `${cow.clinicalMeta.temperatureRaw} (D1)`
+                          : cow.latestReading.tempC.toFixed(1)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        {isClinical ? '—' : cow.latestReading.yieldL.toFixed(1)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        {isClinical ? '—' : cow.latestReading.ecMsCm.toFixed(2)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        {isClinical ? '—' : cow.latestReading.ph.toFixed(2)}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                        >
+                          {status}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {cow.checkedToday ? 'Sudah dicek' : 'Belum dicek'}
+                      </td>
+                      <td className="no-print px-3 py-2.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onInspectCow(cow.id)}
+                            className="min-h-[36px] rounded-lg border border-teal-700 px-2.5 text-xs font-bold text-teal-800 hover:bg-teal-50"
                           >
-                            {status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {cow.checkedToday ? 'Sudah dicek' : 'Belum dicek'}
-                        </td>
-                        <td className="no-print px-3 py-2.5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onInspectCow(cow.id)}
-                              className="min-h-[36px] rounded-lg border border-teal-700 px-2.5 text-xs font-bold text-teal-800 hover:bg-teal-50"
-                            >
-                              Detail
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Hapus sapi ${cow.id} dari daftar kawanan aktif?`
-                                  )
-                                ) {
-                                  onDeleteCow(cow.id);
-                                }
-                              }}
-                              aria-label={`Hapus sapi ${cow.id}`}
-                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-rose-200 text-rose-800 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                            Detail
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Hapus sapi ${cow.id} dari daftar kawanan aktif?`
+                                )
+                              ) {
+                                onDeleteCow(cow.id);
+                              }
+                            }}
+                            aria-label={`Hapus sapi ${cow.id}`}
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-rose-200 text-rose-800 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {pagedCows.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="px-3 py-8 text-center text-slate-500">
+                      Tidak ada sapi yang cocok dengan pencarian atau filter aktif.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
+
+          {filteredCows.length > PAGE_SIZE && (
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-700">
+              <span>
+                Menampilkan {(safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredCows.length)} dari{' '}
+                {filteredCows.length} sapi
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  <span>Sebelumnya</span>
+                </button>
+                <span className="px-2 font-bold">
+                  Hal. {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <span>Berikutnya</span>
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       )}
     </div>

@@ -1,8 +1,11 @@
 import type {
   AlarmSummary,
+  ClinicalMeta,
   CMTRecord,
   CostSimulationResult,
   CowRecord,
+  CsvDatasetFormat,
+  MilkDatasetMeta,
   MilkReading,
   MilkReadingInput,
   MilkingSession,
@@ -103,6 +106,123 @@ export function computeRiskScore(input: MilkReadingInput): number {
 
   const p = sigmoid(z);
   return Number(Math.max(0.01, Math.min(0.98, p)).toFixed(3));
+}
+
+/**
+ * Transparent illustrative scorer for Dataset 1 (clinical udder observations).
+ * Uses only observable clinical signs (hardness, pain, milk visibility, quarter
+ * readings, previous history, raw temperature) — never uses label column `class1`.
+ * NOT a clinical diagnostic model.
+ */
+export function computeClinicalRiskScore(meta: ClinicalMeta): number {
+  const maxQ = Math.max(
+    meta.quarterMax.FL,
+    meta.quarterMax.FR,
+    meta.quarterMax.RL,
+    meta.quarterMax.RR
+  );
+  let z = -3.3;
+  if (meta.hardness > 0) z += 1.65;
+  if (meta.pain > 0) z += 1.75;
+  if (meta.milkVisibility > 0) z += 1.9;
+  if (meta.previousMastitis > 0) z += 0.85;
+  if (maxQ >= 295) {
+    z += Math.min(2.2, (maxQ - 285) / 35);
+  } else if (maxQ >= 260) {
+    z += (maxQ - 260) / 70;
+  }
+  if (meta.temperatureRaw >= 45) {
+    z += Math.min(1.2, (meta.temperatureRaw - 44) * 0.25);
+  }
+  const p = sigmoid(z);
+  return Number(Math.max(0.01, Math.min(0.98, p)).toFixed(3));
+}
+
+export function getClinicalReasonFactors(meta: ClinicalMeta): ReasonFactor[] {
+  const candidates: (ReasonFactor & { impact: number })[] = [];
+  const maxQ = Math.max(
+    meta.quarterMax.FL,
+    meta.quarterMax.FR,
+    meta.quarterMax.RL,
+    meta.quarterMax.RR
+  );
+
+  if (meta.milkVisibility > 0) {
+    candidates.push({
+      id: 'clinical-visibility',
+      label: 'Perubahan tampilan susu teramati',
+      direction: 'up',
+      impact: 1.9,
+      relativeWidth: 92,
+      note: 'Perubahan fisik susu menjadi tanda awal yang perlu segera diperiksa.',
+    });
+  }
+  if (meta.pain > 0) {
+    candidates.push({
+      id: 'clinical-pain',
+      label: 'Tanda nyeri pada area ambing',
+      direction: 'up',
+      impact: 1.75,
+      relativeWidth: 85,
+      note: 'Respon nyeri saat pemeriksaan fisik mendukung perlunya uji CMT.',
+    });
+  }
+  if (meta.hardness > 0) {
+    candidates.push({
+      id: 'clinical-hardness',
+      label: 'Kekerasan ambing terdeteksi',
+      direction: 'up',
+      impact: 1.65,
+      relativeWidth: 80,
+      note: 'Tekstur ambing yang mengeras perlu dipantau dan dicek lebih lanjut.',
+    });
+  }
+  if (maxQ >= 260) {
+    const elevated = maxQ >= 295;
+    candidates.push({
+      id: 'clinical-quarter',
+      label: 'Nilai sensor kuartir ambing meningkat',
+      direction: 'up',
+      impact: elevated ? 1.5 : 0.7,
+      relativeWidth: elevated ? Math.min(100, Math.round(((maxQ - 250) / 140) * 100)) : 45,
+      note: 'Terdapat perbedaan nilai ukur yang lebih tinggi pada salah satu kuartir.',
+    });
+  }
+  if (meta.temperatureRaw >= 45) {
+    candidates.push({
+      id: 'clinical-temp',
+      label: 'Suhu pemeriksaan di atas rata-rata',
+      direction: 'up',
+      impact: 0.9,
+      relativeWidth: Math.min(100, Math.max(35, Math.round((meta.temperatureRaw - 40) * 9))),
+      note: 'Nilai suhu pemeriksaan tercatat lebih tinggi dari pola rutin dataset.',
+    });
+  }
+  if (meta.previousMastitis > 0) {
+    candidates.push({
+      id: 'clinical-prev',
+      label: 'Memiliki riwayat pemeriksaan sebelumnya',
+      direction: 'up',
+      impact: 0.85,
+      relativeWidth: 50,
+      note: 'Riwayat sebelumnya menjadi pertimbangan kehati-hatian ekstra.',
+    });
+  }
+
+  if (candidates.length === 0) {
+    return [
+      {
+        id: 'clinical-normal',
+        label: 'Tanda klinis ambing dalam batas wajar',
+        direction: 'up',
+        relativeWidth: 20,
+        note: 'Tidak ada tanda kekerasan, nyeri, atau perubahan tampilan susu.',
+      },
+    ];
+  }
+
+  candidates.sort((a, b) => b.impact - a.impact);
+  return candidates.slice(0, 3).map(({ impact: _impact, ...rest }) => rest);
 }
 
 export function classifyRisk(
@@ -483,27 +603,264 @@ export function exportCmtToCsv(cmtLog: CMTRecord[]): string {
 export interface ParsedCsvRow extends MilkReadingInput {
   cowId: string;
   session: MilkingSession;
+  day?: number;
+  riskScore?: number;
+  clinicalMeta?: ClinicalMeta;
+  milkMeta?: MilkDatasetMeta;
 }
 
-export function parseReadingsCsv(csvText: string): {
+export interface ParsedCsvResult {
+  format: CsvDatasetFormat;
   rows: ParsedCsvRow[];
   errors: string[];
-} {
-  const lines = csvText
+}
+
+function splitCsvLine(line: string, delimiter: ',' | ';'): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+    if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function detectDelimiter(headerLine: string): ',' | ';' {
+  const semiCount = (headerLine.match(/;/g) ?? []).length;
+  const commaCount = (headerLine.match(/,/g) ?? []).length;
+  return semiCount > commaCount ? ';' : ',';
+}
+
+function normalizeHeader(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, '_');
+}
+
+function parseOptionalInt(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const val = parseLocaleNumber(raw);
+  return Number.isFinite(val) ? Math.round(val) : undefined;
+}
+
+function parseNumberFallback(raw: string | undefined, fallback = 0): number {
+  if (!raw) return fallback;
+  const val = parseLocaleNumber(raw);
+  return Number.isFinite(val) ? val : fallback;
+}
+
+function normalizeBreed(raw: string | undefined): string {
+  const cleaned = (raw ?? '').trim();
+  if (!cleaned) return 'Tidak tercatat';
+  if (/hostlene|holstein/i.test(cleaned)) return 'Holstein';
+  if (/jersey/i.test(cleaned)) return 'Jersey';
+  return cleaned;
+}
+
+export function parseReadingsCsv(csvText: string): ParsedCsvResult {
+  const cleaned = csvText.replace(/^\uFEFF/, '');
+  const lines = cleaned
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
   if (lines.length === 0) {
-    return { rows: [], errors: ['File CSV kosong. Lengkapi data terlebih dahulu.'] };
+    return {
+      format: 'template',
+      rows: [],
+      errors: ['File CSV kosong. Lengkapi data terlebih dahulu.'],
+    };
   }
+
+  const delimiter = detectDelimiter(lines[0]);
+  const firstCols = splitCsvLine(lines[0], delimiter);
+  const normHeaders = firstCols.map(normalizeHeader);
+
+  const isMilkDataset =
+    normHeaders.includes('milk_temperature') &&
+    normHeaders.includes('milk_conductivity');
+  const isClinicalDataset =
+    normHeaders.includes('iufl') &&
+    (normHeaders.includes('hardness') || normHeaders.includes('milk_visibility'));
+
+  const format: CsvDatasetFormat = isClinicalDataset
+    ? 'clinical-dataset'
+    : isMilkDataset
+      ? 'milk-dataset'
+      : 'template';
+
+  const colIndex = (candidates: string[]): number => {
+    for (const c of candidates) {
+      const idx = normHeaders.indexOf(c);
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
 
   const rows: ParsedCsvRow[] = [];
   const errors: string[] = [];
 
+  if (format === 'clinical-dataset') {
+    const idxCow = colIndex(['cow_id', 'id_sapi']);
+    const idxDay = colIndex(['day', 'hari']);
+    const idxBreed = colIndex(['breed', 'ras']);
+    const idxMonths = colIndex(['months_after_giving_birth', 'months_postpartum']);
+    const idxPrev = colIndex(['previous_mastits_status', 'previous_mastitis_status']);
+    const idxIUFL = colIndex(['iufl']);
+    const idxEUFL = colIndex(['eufl']);
+    const idxIUFR = colIndex(['iufr']);
+    const idxEUFR = colIndex(['eufr']);
+    const idxIURL = colIndex(['iurl']);
+    const idxEURL = colIndex(['eurl']);
+    const idxIURR = colIndex(['iurr']);
+    const idxEURR = colIndex(['eurr']);
+    const idxTemp = colIndex(['temperature', 'temp']);
+    const idxHardness = colIndex(['hardness']);
+    const idxPain = colIndex(['pain']);
+    const idxVis = colIndex(['milk_visibility']);
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = splitCsvLine(lines[i], delimiter);
+      const rowNum = i + 1;
+      const rawId = idxCow >= 0 ? cols[idxCow] : cols[0];
+      if (!rawId) {
+        errors.push(`Baris ${rowNum}: ID Sapi kosong — Lengkapi data.`);
+        continue;
+      }
+
+      const quarterMax = {
+        FL: Math.max(
+          parseNumberFallback(idxIUFL >= 0 ? cols[idxIUFL] : undefined),
+          parseNumberFallback(idxEUFL >= 0 ? cols[idxEUFL] : undefined)
+        ),
+        FR: Math.max(
+          parseNumberFallback(idxIUFR >= 0 ? cols[idxIUFR] : undefined),
+          parseNumberFallback(idxEUFR >= 0 ? cols[idxEUFR] : undefined)
+        ),
+        RL: Math.max(
+          parseNumberFallback(idxIURL >= 0 ? cols[idxIURL] : undefined),
+          parseNumberFallback(idxEURL >= 0 ? cols[idxEURL] : undefined)
+        ),
+        RR: Math.max(
+          parseNumberFallback(idxIURR >= 0 ? cols[idxIURR] : undefined),
+          parseNumberFallback(idxEURR >= 0 ? cols[idxEURR] : undefined)
+        ),
+      };
+
+      const sourceDay = parseOptionalInt(idxDay >= 0 ? cols[idxDay] : undefined);
+      const clinicalMeta: ClinicalMeta = {
+        breed: normalizeBreed(idxBreed >= 0 ? cols[idxBreed] : undefined),
+        monthsPostpartum: Math.max(
+          0,
+          parseNumberFallback(idxMonths >= 0 ? cols[idxMonths] : undefined, 0)
+        ),
+        previousMastitis:
+          parseNumberFallback(idxPrev >= 0 ? cols[idxPrev] : undefined, 0) > 0 ? 1 : 0,
+        temperatureRaw: parseNumberFallback(idxTemp >= 0 ? cols[idxTemp] : undefined, 0),
+        hardness:
+          parseNumberFallback(idxHardness >= 0 ? cols[idxHardness] : undefined, 0) > 0
+            ? 1
+            : 0,
+        pain:
+          parseNumberFallback(idxPain >= 0 ? cols[idxPain] : undefined, 0) > 0 ? 1 : 0,
+        milkVisibility:
+          parseNumberFallback(idxVis >= 0 ? cols[idxVis] : undefined, 0) > 0 ? 1 : 0,
+        quarterMax,
+        sourceDay,
+      };
+
+      rows.push({
+        cowId: rawId.trim().toUpperCase(),
+        session: 'Pagi',
+        day: sourceDay,
+        // Neutral placeholder values so milk-sensor views remain type-safe;
+        // M2CowDetailView renders clinicalMeta card & reasons when present.
+        tempC: 36.6,
+        yieldL: 20.0,
+        ecMsCm: 5.0,
+        ph: 6.62,
+        riskScore: computeClinicalRiskScore(clinicalMeta),
+        clinicalMeta,
+      });
+    }
+
+    return { format, rows, errors };
+  }
+
+  if (format === 'milk-dataset') {
+    const idxCow = colIndex(['cow_id', 'id_sapi']);
+    const idxDay = colIndex(['day', 'hari']);
+    const idxTemp = colIndex(['milk_temperature', 'suhu_c']);
+    const idxPh = colIndex(['milk_ph', 'ph']);
+    const idxEc = colIndex(['milk_conductivity', 'konduktivitas_mscm']);
+    const idxYield = colIndex(['milk_yield', 'produksi_l']);
+    const idxScc = colIndex(['somatic_cell_count', 'scc']);
+    const idxClot = colIndex(['clotting']);
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = splitCsvLine(lines[i], delimiter);
+      const rowNum = i + 1;
+      const rawId = idxCow >= 0 ? cols[idxCow] : cols[0];
+      if (!rawId) {
+        errors.push(`Baris ${rowNum}: ID Sapi kosong — Lengkapi data.`);
+        continue;
+      }
+
+      const validation = validateMilkInput({
+        tempC: idxTemp >= 0 ? (cols[idxTemp] ?? '') : '',
+        yieldL: idxYield >= 0 ? (cols[idxYield] ?? '') : '',
+        ecMsCm: idxEc >= 0 ? (cols[idxEc] ?? '') : '',
+        ph: idxPh >= 0 ? (cols[idxPh] ?? '') : '',
+      });
+
+      if (!validation.valid || !validation.parsed) {
+        errors.push(
+          `Baris ${rowNum} (${rawId}): Lengkapi data — ${validation.fieldErrors
+            .map((f) => f.message)
+            .join(' ')}`
+        );
+        continue;
+      }
+
+      const sourceDay = parseOptionalInt(idxDay >= 0 ? cols[idxDay] : undefined);
+      const milkMeta: MilkDatasetMeta = {
+        scc: parseOptionalInt(idxScc >= 0 ? cols[idxScc] : undefined),
+        clotting: parseOptionalInt(idxClot >= 0 ? cols[idxClot] : undefined),
+        sourceDay,
+      };
+
+      rows.push({
+        cowId: rawId.trim().toUpperCase(),
+        session: 'Pagi',
+        day: sourceDay,
+        ...validation.parsed,
+        riskScore: computeRiskScore(validation.parsed),
+        milkMeta,
+      });
+    }
+
+    return { format, rows, errors };
+  }
+
+  // Default: Template CSV (ID_Sapi,Suhu_C,Produksi_L,Konduktivitas_mScm,pH,Sesi)
   lines.forEach((line, idx) => {
-    const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-    if (idx === 0 && /id_sapi|cow/i.test(cols[0])) {
+    const cols = splitCsvLine(line, delimiter);
+    if (idx === 0 && /id_sapi|cow/i.test(cols[0] ?? '')) {
       return; // skip header row
     }
     const rowNum = idx + 1;
@@ -535,8 +892,9 @@ export function parseReadingsCsv(csvText: string): {
       cowId: cols[0].toUpperCase(),
       session,
       ...validation.parsed,
+      riskScore: computeRiskScore(validation.parsed),
     });
   });
 
-  return { rows, errors };
+  return { format, rows, errors };
 }

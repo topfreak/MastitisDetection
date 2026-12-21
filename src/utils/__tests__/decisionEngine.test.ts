@@ -4,6 +4,7 @@ import {
   MILK_RANGES,
   validateMilkInput,
   computeRiskScore,
+  computeClinicalRiskScore,
   classifyRisk,
   computeBayesThreshold,
   buildNaturalFrequencyText,
@@ -257,6 +258,7 @@ test('parseReadingsCsv parses valid rows and reports out-of-range rows cleanly',
   ].join('\n');
 
   const parsed = parseReadingsCsv(csv);
+  assert.equal(parsed.format, 'template');
   assert.equal(parsed.rows.length, 2);
   assert.equal(parsed.rows[0].cowId, 'S01');
   assert.equal(parsed.rows[0].session, 'Pagi');
@@ -264,4 +266,63 @@ test('parseReadingsCsv parses valid rows and reports out-of-range rows cleanly',
   assert.equal(parsed.rows[1].session, 'Sore');
   assert.equal(parsed.errors.length, 1);
   assert.match(parsed.errors[0], /Baris 3.*Lengkapi data/);
+});
+
+test('parseReadingsCsv auto-detects Dataset 2 (cow_milk_mastitis_dataset.csv)', () => {
+  const csv = [
+    'Cow_ID,Day,Milk_Temperature,Milk_pH,Milk_Conductivity,Somatic_Cell_Count,Milk_Yield,Clotting,class1',
+    'C0001,7,35.38,6.49,4.68,148,17.3,0,0',
+    'C0008,21,38.48,6.89,7.33,733,6.9,0,1',
+    'C0693,3,37.35,6.94,5.38,498,8.9,1,1',
+  ].join('\n');
+
+  const parsed = parseReadingsCsv(csv);
+  assert.equal(parsed.format, 'milk-dataset');
+  assert.equal(parsed.rows.length, 3);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.rows[0].cowId, 'C0001');
+  assert.equal(parsed.rows[0].tempC, 35.38);
+  assert.equal(parsed.rows[0].ph, 6.49);
+  assert.equal(parsed.rows[0].ecMsCm, 4.68);
+  assert.equal(parsed.rows[0].yieldL, 17.3);
+  assert.equal(parsed.rows[0].milkMeta?.scc, 148);
+  assert.equal(parsed.rows[2].milkMeta?.clotting, 1);
+});
+
+test('parseReadingsCsv auto-detects Dataset 1 (clinical_mastitis_cows.csv) without false milk-range errors', () => {
+  const csv = [
+    'Cow_ID,Day,Breed,Months after giving birth,Previous_Mastits_status,IUFL,EUFL,IUFR,EUFR,IURL,EURL,IURR,EURR,Temperature,Hardness,Pain,Milk_visibility,class1',
+    'cow1,1,Jersey,1,0,150,180,150,180,150,181,150,181,43,0,0,0,0',
+    'cow7,1,hostlene,2,0,300,350,151,181,152,183,152,181,44,1,1,1,1',
+    'cow15,6,Jersey,1,0,162,190,306,361,155,187,159,187,49,1,1,1,1',
+    'cow226,1,Jersey,6,0,233,273,233,273,233,273,233,274,24,0,0,0,0',
+  ].join('\n');
+
+  const parsed = parseReadingsCsv(csv);
+  assert.equal(parsed.format, 'clinical-dataset');
+  assert.equal(parsed.rows.length, 4);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.rows[0].cowId, 'COW1');
+  assert.equal(parsed.rows[0].clinicalMeta?.breed, 'Jersey');
+  assert.equal(parsed.rows[1].clinicalMeta?.pain, 1);
+  assert.equal(parsed.rows[1].clinicalMeta?.quarterMax.FL, 350);
+  assert.equal(parsed.rows[3].clinicalMeta?.temperatureRaw, 24);
+
+  const healthyScore = computeClinicalRiskScore(parsed.rows[0].clinicalMeta!);
+  const flaggedScore = computeClinicalRiskScore(parsed.rows[2].clinicalMeta!);
+  assert.ok(healthyScore < 0.091, `Expected cow1 clinical score (${healthyScore}) < 0.091`);
+  assert.ok(flaggedScore >= 0.5, `Expected cow15 clinical score (${flaggedScore}) >= 0.5`);
+});
+
+test('parseReadingsCsv supports semicolon delimiter (Excel Indonesia)', () => {
+  const csv = [
+    'Cow_ID;Day;Milk_Temperature;Milk_pH;Milk_Conductivity;Somatic_Cell_Count;Milk_Yield;Clotting;class1',
+    'C0001;7;35,38;6,49;4,68;148;17,3;0;0',
+  ].join('\n');
+
+  const parsed = parseReadingsCsv(csv);
+  assert.equal(parsed.format, 'milk-dataset');
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].tempC, 35.38);
+  assert.equal(parsed.rows[0].ecMsCm, 4.68);
 });
